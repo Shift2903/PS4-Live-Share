@@ -1,0 +1,4 @@
+# Les scripts shell doivent garder des fins de ligne Unix, même édités sous Windows.
+*.sh text eol=lf
+*.yml text eol=lf
+Caddyfile text eol=lf

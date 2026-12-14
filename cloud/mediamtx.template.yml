@@ -1,0 +1,79 @@
+# PS4 Live Share — configuration MediaMTX 1.9.3
+#
+# CE FICHIER EST UN MODÈLE. Ne le modifiez pas pour y mettre vos secrets :
+# lancez  ./init-secrets.sh <IP_PUBLIQUE>  qui génère mediamtx.yml (non versionné)
+# en remplaçant les marqueurs (mots entourés de deux soulignés) par des valeurs aléatoires.
+
+logLevel: info
+logDestinations: [stdout]
+
+readTimeout: 10s
+writeTimeout: 10s
+writeQueueSize: 1024
+udpMaxPayloadSize: 1472
+
+###############################################################################
+# Authentification
+#  - "ps4"    : seul compte autorisé à PUBLIER sur le chemin "live"
+#  - "viewer" : compte de LECTURE ; son mot de passe est le jeton donné aux amis
+# Tout le reste (autres chemins, autres actions) est refusé.
+authMethod: internal
+authInternalUsers:
+  - user: ps4
+    pass: __PUBLISH_PASS__
+    ips: []
+    permissions:
+      - action: publish
+        path: live
+
+  - user: viewer
+    pass: __VIEWER_TOKEN__
+    ips: []
+    permissions:
+      - action: read
+        path: live
+
+###############################################################################
+# Services inutiles coupés (surface d'attaque minimale)
+api: no
+metrics: no
+pprof: no
+playback: no
+rtsp: no
+rtmp: no
+hls: no
+
+###############################################################################
+# SRT — ingestion
+# URL de publication :
+#   srt://stream.ondewave.fr:8890?streamid=publish:live:ps4:<PUBLISH_PASS>&passphrase=<SRT_PASSPHRASE>&pkt_size=1316
+srt: yes
+srtAddress: :8890
+
+###############################################################################
+# WebRTC — diffusion aux spectateurs (WHEP)
+# Caddy termine le HTTPS et transmet à :8889. Le média passe ensuite
+# directement en UDP/TCP sur le port 8189.
+webrtc: yes
+webrtcAddress: :8889
+webrtcEncryption: no                         # le TLS est assuré par Caddy
+webrtcAllowOrigin: 'https://live.ondewave.fr'  # CORS : seul le site spectateur peut appeler WHEP
+webrtcLocalUDPAddress: :8189
+webrtcLocalTCPAddress: :8189
+webrtcIPsFromInterfaces: no                  # ne pas annoncer les IP internes Docker
+webrtcAdditionalHosts: [__PUBLIC_IP__]       # IP publique de la VM, annoncée aux navigateurs
+webrtcHandshakeTimeout: 10s
+webrtcTrustedProxies: ['172.16.0.0/12']      # réseau Docker : vraie IP des spectateurs dans les logs (via Caddy)
+
+###############################################################################
+# Chemins : un seul, "live". Tout autre chemin est inexistant.
+paths:
+  live:
+    source: publisher
+    # "no" : une 2e connexion est refusée tant que la source en cours est vivante.
+    # Avec "yes", le seul mot de passe du streamid (qui circule en clair) suffisait
+    # à couper le direct, même avec une fausse passphrase (testé). La source qui se
+    # reconnecte après une coupure est acceptée dès que l'ancienne session est
+    # fermée (environ 2 s en test) : elle doit donc réessayer après un refus.
+    overridePublisher: no
+    srtPublishPassphrase: __SRT_PASSPHRASE__ # chiffrement AES du flux SRT (10 à 79 caractères)

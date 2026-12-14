@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#0b0d12">
+  <title>Live Share · Ondewave</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="player.js" defer></script>
+</head>
+<body>
+  <noscript>
+    <p class="noscript">Ce lecteur a besoin de JavaScript pour fonctionner.</p>
+  </noscript>
+
+  <!-- Écran de connexion -->
+  <main id="login" class="login" hidden>
+    <form id="login-form" class="card" autocomplete="off">
+      <div class="brand">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <span>Live Share</span>
+      </div>
+      <h1>Stream privé</h1>
+      <p class="muted">Entre le code d'accès qu'on t'a envoyé.</p>
+
+      <label for="token">Code d'accès</label>
+      <input id="token" name="token" type="password" inputmode="text"
+             autocapitalize="off" spellcheck="false" required minlength="4"
+             placeholder="••••••••••••">
+
+      <label class="check">
+        <input id="remember" type="checkbox">
+        <span>Se souvenir de moi sur cet appareil</span>
+      </label>
+
+      <p id="login-error" class="error" role="alert" hidden></p>
+
+      <button type="submit" class="btn btn-primary">Regarder</button>
+    </form>
+  </main>
+
+  <!-- Lecteur -->
+  <main id="player" class="player" hidden>
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <span>Live Share</span>
+      </div>
+      <div id="status" class="status status-connecting" role="status" aria-live="polite">
+        <span class="status-dot" aria-hidden="true"></span>
+        <span id="status-text">Connexion…</span>
+      </div>
+    </header>
+
+    <div id="stage" class="stage">
+      <video id="video" autoplay muted playsinline disablepictureinpicture></video>
+
+      <div id="overlay" class="overlay">
+        <div class="spinner" aria-hidden="true"></div>
+        <p id="overlay-text">Connexion au serveur…</p>
+      </div>
+
+      <pre id="stats" class="stats" hidden></pre>
+    </div>
+
+    <nav class="controls" aria-label="Commandes du lecteur">
+      <button id="btn-fullscreen" class="btn" type="button">Plein écran</button>
+      <button id="btn-stats" class="btn" type="button" aria-pressed="false">Infos</button>
+      <button id="btn-share" class="btn" type="button">Copier le lien</button>
+      <button id="btn-logout" class="btn btn-ghost" type="button">Quitter</button>
+    </nav>
+
+    <p class="hint muted">Pas de son : seule l'image est diffusée. La page se reconnecte toute seule si le stream coupe.</p>
+  </main>
+</body>
+</html>

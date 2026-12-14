@@ -1,0 +1,45 @@
+# PS4 Live Share — relais vidéo (stream.ondewave.fr)
+#
+#  - mediamtx : reçoit le flux SRT authentifié et le ressert en WebRTC (WHEP)
+#  - caddy    : HTTPS automatique (Let's Encrypt) devant l'API WHEP de MediaMTX
+#
+# Lancement : ./init-secrets.sh <IP_PUBLIQUE> puis  docker compose up -d
+
+services:
+  mediamtx:
+    image: bluenviron/mediamtx:1.9.3   # version figée : les clés de mediamtx.yml correspondent à cette version
+    container_name: mediamtx
+    restart: unless-stopped
+    volumes:
+      - ./mediamtx.yml:/mediamtx.yml:ro
+    ports:
+      - "8890:8890/udp"   # SRT : ingestion depuis la source
+      - "8189:8189/udp"   # WebRTC : média vers les spectateurs (UDP)
+      - "8189:8189/tcp"   # WebRTC : repli TCP pour les réseaux qui bloquent l'UDP
+    expose:
+      - "8889"            # API WHEP, accessible uniquement via Caddy
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: caddy
+    restart: unless-stopped
+    depends_on:
+      - mediamtx
+    ports:
+      - "80:80"           # challenge Let's Encrypt + redirection vers HTTPS
+      - "443:443"
+      - "443:443/udp"     # HTTP/3
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+volumes:
+  caddy_data:
+  caddy_config:

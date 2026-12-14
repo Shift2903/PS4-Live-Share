@@ -1,0 +1,41 @@
+# Secrets générés par cloud/init-secrets.sh (ne jamais versionner)
+cloud/mediamtx.yml
+cloud/secrets.txt
+**/mediamtx.yml
+**/secrets.txt
+**/secrets*.txt
+*.secret
+*.secrets
+
+# Banc de test local (contient des secrets de test et une copie du site)
+tests/local/out/
+
+# Variables d'environnement, clés et certificats
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+id_rsa*
+id_ed25519*
+id_ecdsa*
+*.ppk
+.ssh/
+credentials*
+*.kdbx
+
+# Archives générées pour l'envoi
+*.zip
+
+# Journaux et fichiers temporaires
+*.log
+*.tmp
+
+# Fichiers propres au poste ou à l'éditeur
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+.DS_Store
