@@ -40,6 +40,7 @@ PS4-Live-Share/
 │   └── check_config.py         cohérence des fichiers et absence de secrets (sans réseau)
 ├── docs/
 │   ├── CHECKLIST-MISE-EN-LIGNE.md  étapes à cocher jusqu'au premier direct
+│   ├── PLAN-B-RELAIS.md        alternatives gratuites si Oracle reste plein
 │   └── SPEC-SOURCE.md          contrat de la source vidéo (SRT, H.264 720p60, sans audio)
 └── README.md
 ```
@@ -517,6 +518,15 @@ Tests exécutés le 14/12/2026 sur le site publié (`https://ps4-live-share.page
 | `Access-Control-Allow-Origin` | Absent (le `*` par défaut de Pages est retiré) |
 | `/_headers` | Non servi (Pages renvoie la page d'accueil) |
 | `whepUrl` de `player.js` | `https://stream.ondewave.fr/live/whep` |
+
+Banc local rejoué le 14/12/2026 au soir avec MediaMTX 1.9.3 (binaire officiel) et la configuration à jour :
+
+| Test | Résultat |
+|------|----------|
+| `verifier-deploiement.ps1 -Local` avec les secrets de test | 0 échec : 404 masqué, CORS exact, origine étrangère refusée, faux code refusé (400), bon code accepté, publication SRT acceptée, WHEP 201 avec candidats `8189/udp` et `8189/tcp` |
+| `simuler-source.ps1` + lecteur dans le navigateur | « En direct », 1280×720, 61 i/s, 4,57 Mb/s, 0 paquet perdu, tampon 16 ms ; jeton retiré de l'adresse |
+| ffmpeg de la source tué en plein direct | 1er essai refusé 2 s après (`someone is already publishing`, normal), 2e accepté 4 s après ; le lecteur passe « Hors ligne » puis revient seul « En direct » environ 9 s après la coupure |
+| Lien avec un faux code | « Code d'accès incorrect ou révoqué », rien n'est mémorisé |
 
 `simuler-source.ps1` (14/12/2026) : flux produit vérifié avec ffprobe (H.264 High, 1280×720, 60/1, 0 image B, 1 image clé par seconde, aucune piste audio) ; sans serveur, il réessaie après 1 puis 2 s, et les secrets n'apparaissent jamais à l'écran (remplacés par `<secret>`).
 
