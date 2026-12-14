@@ -25,6 +25,8 @@ id_ecdsa*
 .ssh/
 credentials*
 *.kdbx
+.oci/
+oci_api_key*
 
 # Archives générées pour l'envoi
 *.zip
@@ -32,6 +34,7 @@ credentials*
 # Journaux et fichiers temporaires
 *.log
 *.tmp
+__pycache__/
 
 # Fichiers propres au poste ou à l'éditeur
 .vscode/

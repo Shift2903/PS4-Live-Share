@@ -13,6 +13,8 @@
 
 ## 1. VM Oracle (bloqué : « Out of capacity » à Paris)
 
+- [ ] Clé d'API Oracle créée et tâche d'essais automatiques installée (`tools/oracle/LISEZMOI.md`). Elle crée la VM, le réseau et ouvre les ports dès qu'Oracle a de la place.
+
 - [ ] Instance `ps4-live-share` créée : Ubuntu 24.04, **VM.Standard.A1.Flex 1 OCPU / 6 Go**, ou en repli **VM.Standard.E2.1.Micro**. Les deux sont *Always Free-eligible*. (README §1)
 - [ ] Clé SSH `ps4-live-share` collée à la création.
 - [ ] IP publique **réservée** attachée à la VNIC (gratuite tant qu'elle est attachée). Noter `IP_VM`.

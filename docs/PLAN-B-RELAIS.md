@@ -20,6 +20,7 @@ Recherche du 14/12/2026. Le critère est strict : **0 € par mois, durablement*
 - « Out of capacity » veut dire qu'Oracle n'a plus de machine physique libre pour cette forme dans la zone demandée. D'après des retours d'utilisateurs, de la capacité se libère au fil des jours. Ce n'est pas immédiat.
 - Une VM *Always Free* doit être créée dans la **région d'origine** (Paris pour ce compte). Une autre région ne donne pas de VM gratuite, et ouvrir un second compte enfreint les conditions d'Oracle.
 - Les essais actuels passent par le navigateur, deux fois par heure, uniquement quand le PC, Chrome et la session Claude sont ouverts. Un **script en ligne de commande** pourrait réessayer toutes les quelques minutes, avec une attente croissante après chaque échec, depuis une tâche planifiée Windows, sans navigateur. Il faut pour cela une **clé d'API Oracle** : c'est un identifiant, donc c'est toi qui la crées (Profil → Clés d'API) et qui la gardes hors du dépôt. Attention : des essais trop rapprochés déclenchent « Too many requests » (vu le 14/12 à 22 h 35). Il faut donc espacer les essais, par exemple toutes les 5 minutes.
+- **Fait** : ce script existe, voir [`tools/oracle/LISEZMOI.md`](../tools/oracle/LISEZMOI.md).
 - La forme **E2.1.Micro** (1 Go de RAM) suffit pour un seul spectateur : MediaMTX ne réencode rien.
 
 ### Cloudflare Realtime (plan C)

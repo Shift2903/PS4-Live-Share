@@ -38,6 +38,12 @@ PS4-Live-Share/
 │   └── verifier-deploiement.ps1  vérification du déploiement réel, depuis ton PC
 ├── tests/static/
 │   └── check_config.py         cohérence des fichiers et absence de secrets (sans réseau)
+├── tests/oracle/
+│   └── test_creer_vm.py        tests du script Oracle contre un faux serveur local
+├── tools/oracle/
+│   ├── creer_vm.py             crée la VM Always Free par l'API Oracle (garde-fous 0 €)
+│   ├── installer-tache.ps1     tâche planifiée Windows : un essai toutes les 5 min
+│   └── LISEZMOI.md             clé d'API à créer, installation, journal
 ├── docs/
 │   ├── CHECKLIST-MISE-EN-LIGNE.md  étapes à cocher jusqu'au premier direct
 │   ├── PLAN-B-RELAIS.md        alternatives gratuites si Oracle reste plein
@@ -58,6 +64,7 @@ PS4-Live-Share/
 | DNS (`stream` et `live`, chez Cloudflare) | `live` **fait** (CNAME vers Pages) ; `stream` **à faire** dès que la VM existe (section 2.1) |
 | Vérification du déploiement (`tests/remote/`) | **Prêt**, testé contre le banc local ; à lancer après le déploiement (section 5.1) |
 | Émetteur vidéo sur la PS4 | **Pas commencé**. Le contrat est écrit dans [docs/SPEC-SOURCE.md](docs/SPEC-SOURCE.md), avec ses questions ouvertes ; aucun code console dans ce dépôt |
+| Création automatique de la VM (`tools/oracle/`) | **Prête**, testée contre un faux serveur Oracle (7 scénarios) ; attend ta clé d'API Oracle |
 | Source de référence (`tests/local/simuler-source.ps1`) | **Prête** : mire ffmpeg conforme à la spec, reconnexion 1-2-4-8-10 s testée |
 
 Prochaines étapes : [docs/CHECKLIST-MISE-EN-LIGNE.md](docs/CHECKLIST-MISE-EN-LIGNE.md).
