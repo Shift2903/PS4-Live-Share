@@ -28,6 +28,9 @@ credentials*
 .oci/
 oci_api_key*
 
+# Compilation et flux de test de l'émetteur
+emitter/build/
+
 # Archives générées pour l'envoi
 *.zip
 
