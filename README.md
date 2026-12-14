@@ -32,11 +32,15 @@ PS4-Live-Share/
 │   ├── _headers                en-têtes de sécurité (CSP, noindex, anti-iframe), lus par Pages
 │   └── robots.txt
 ├── tests/local/
-│   └── prepare-local-test.ps1  banc de test sur ton PC Windows (sans VM)
+│   ├── prepare-local-test.ps1  banc de test sur ton PC Windows (sans VM)
+│   └── simuler-source.ps1      source de référence ffmpeg avec reconnexion automatique
 ├── tests/remote/
 │   └── verifier-deploiement.ps1  vérification du déploiement réel, depuis ton PC
 ├── tests/static/
 │   └── check_config.py         cohérence des fichiers et absence de secrets (sans réseau)
+├── docs/
+│   ├── CHECKLIST-MISE-EN-LIGNE.md  étapes à cocher jusqu'au premier direct
+│   └── SPEC-SOURCE.md          contrat de la source vidéo (SRT, H.264 720p60, sans audio)
 └── README.md
 ```
 
@@ -52,7 +56,10 @@ PS4-Live-Share/
 | Site spectateur (`website/` : lecteur WHEP) | **En ligne** sur Cloudflare Pages (`ps4-live-share.pages.dev`, domaine `live.ondewave.fr`) ; la lecture attend le serveur |
 | DNS (`stream` et `live`, chez Cloudflare) | `live` **fait** (CNAME vers Pages) ; `stream` **à faire** dès que la VM existe (section 2.1) |
 | Vérification du déploiement (`tests/remote/`) | **Prêt**, testé contre le banc local ; à lancer après le déploiement (section 5.1) |
-| Émetteur vidéo sur la PS4 | **Pas commencé**. Le serveur attend du H.264 dans du MPEG-TS sur SRT chiffré (section 6) ; aucun code console dans ce dépôt |
+| Émetteur vidéo sur la PS4 | **Pas commencé**. Le contrat est écrit dans [docs/SPEC-SOURCE.md](docs/SPEC-SOURCE.md), avec ses questions ouvertes ; aucun code console dans ce dépôt |
+| Source de référence (`tests/local/simuler-source.ps1`) | **Prête** : mire ffmpeg conforme à la spec, reconnexion 1-2-4-8-10 s testée |
+
+Prochaines étapes : [docs/CHECKLIST-MISE-EN-LIGNE.md](docs/CHECKLIST-MISE-EN-LIGNE.md).
 
 Aucun secret n'est versionné : `cloud/init-secrets.sh` génère les mots de passe sur la VM, dans des fichiers ignorés par Git (`cloud/mediamtx.yml`, `cloud/secrets.txt`).
 
@@ -353,6 +360,12 @@ ffmpeg -hide_banner -re -f lavfi -i "testsrc2=size=1280x720:rate=60" -c:v libx26
 
 ffmpeg affiche une ligne `frame=… fps=60 …` qui avance : le flux part. Laisse la fenêtre ouverte et arrête avec **Ctrl+C**.
 
+Variante sans copier-coller des secrets, avec reconnexion automatique comme une vraie source : copie `secrets.txt` sur le PC (voir §5.1), puis
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tests\local\simuler-source.ps1 -SecretsFile $env:TEMP\pls-secrets.txt
+```
+
 Sur la VM, `docker compose logs --tail=5 mediamtx` doit afficher `is publishing to path 'live', 1 track (H264)`.
 
 ### 6.1 bis Regarder depuis ton PC
@@ -504,6 +517,8 @@ Tests exécutés le 14/12/2026 sur le site publié (`https://ps4-live-share.page
 | `Access-Control-Allow-Origin` | Absent (le `*` par défaut de Pages est retiré) |
 | `/_headers` | Non servi (Pages renvoie la page d'accueil) |
 | `whepUrl` de `player.js` | `https://stream.ondewave.fr/live/whep` |
+
+`simuler-source.ps1` (14/12/2026) : flux produit vérifié avec ffprobe (H.264 High, 1280×720, 60/1, 0 image B, 1 image clé par seconde, aucune piste audio) ; sans serveur, il réessaie après 1 puis 2 s, et les secrets n'apparaissent jamais à l'écran (remplacés par `<secret>`).
 
 Durcissements ajoutés le 14/12/2026, **non testés faute de Docker et de Caddy sur le poste** (le script de vérification les couvre une fois la VM en ligne) : `no-new-privileges` sur les deux conteneurs ; Caddy limité aux méthodes OPTIONS, POST, PATCH et DELETE sur `/live/whep` avec un corps de 64 Ko au plus, et en-tête `Via` retiré. Testé : `init-secrets.sh` refuse désormais une IP mal formée (`300.1.1.1`, `08.1.1.1`) ou privée (`10.x`, `172.16-31.x`, `192.168.x`, `100.64-127.x`, `127.x`).
 
