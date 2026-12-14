@@ -48,6 +48,10 @@ class World:
             {"source": "0.0.0.0/0", "protocol": "6", "tcpOptions": {"destinationPortRange": {"min": 22, "max": 22}}},
             {"source": "0.0.0.0/0", "protocol": "1", "icmpOptions": {"type": 3, "code": 4}}]}
         self.launches: list[dict] = []
+        self.public_ips: dict[str, dict] = {}
+        if any(i.get("id") == "inst1" for i in self.instances):  # VM existante : IP éphémère déjà là
+            self.public_ips["eph1"] = {"id": "eph1", "ipAddress": "203.0.113.7", "lifetime": "EPHEMERAL",
+                                       "privateIpId": "pip1", "lifecycleState": "ASSIGNED"}
         self.bad_sig = 0
         self.calls: list[str] = []
 
@@ -151,13 +155,46 @@ def make_handler(world: World):
                 inst = {"id": "inst1", "displayName": data["displayName"], "shape": data["shape"],
                         "lifecycleState": "RUNNING"}
                 world.instances.append(inst)
+                world.public_ips["eph1"] = {"id": "eph1", "ipAddress": "203.0.113.7", "lifetime": "EPHEMERAL",
+                                            "privateIpId": "pip1", "lifecycleState": "ASSIGNED"}
                 return self.send(200, dict(inst, lifecycleState="PROVISIONING"))
             if m == "GET" and p == "/20160918/instances/inst1":
                 return self.send(200, world.instances[-1])
             if m == "GET" and p == "/20160918/vnicAttachments":
                 return self.send(200, [{"vnicId": "vnic1", "lifecycleState": "ATTACHED"}])
             if m == "GET" and p == "/20160918/vnics/vnic1":
-                return self.send(200, {"publicIp": "203.0.113.7"})
+                on = [x for x in world.public_ips.values() if x.get("privateIpId") == "pip1"]
+                return self.send(200, {"publicIp": on[0]["ipAddress"]} if on else {})
+            if m == "GET" and p == "/20160918/privateIps":
+                return self.send(200, [{"id": "pip0", "isPrimary": False}, {"id": "pip1", "isPrimary": True}])
+            if m == "GET" and p == "/20160918/publicIps":
+                return self.send(200, [x for x in world.public_ips.values() if x["lifetime"] == q.get("lifetime")])
+            if m == "POST" and p == "/20160918/publicIps":
+                if data["lifetime"] == "RESERVED":
+                    if world.s.get("reserved_fail"):
+                        return self.send(400, {"code": "LimitExceeded", "message": "reserved IP limit"})
+                    x = {"id": "res1", "ipAddress": "198.51.100.9", "lifetime": "RESERVED",
+                         "displayName": data.get("displayName"), "lifecycleState": "AVAILABLE"}
+                else:
+                    x = {"id": "eph2", "ipAddress": "203.0.113.8", "lifetime": "EPHEMERAL",
+                         "privateIpId": data["privateIpId"], "lifecycleState": "ASSIGNED"}
+                world.public_ips[x["id"]] = x
+                return self.send(200, x)
+            if m == "POST" and p == "/20160918/publicIps/actions/getByPrivateIpId":
+                on = [x for x in world.public_ips.values() if x.get("privateIpId") == data["privateIpId"]]
+                return self.send(200, on[0]) if on else self.send(404, {"code": "NotFound", "message": "none"})
+            if p.startswith("/20160918/publicIps/"):
+                x = world.public_ips.get(p.rsplit("/", 1)[1])
+                if not x:
+                    return self.send(404, {"code": "NotFound", "message": p})
+                if m == "DELETE":
+                    del world.public_ips[x["id"]]
+                    self.send_response(204); self.end_headers(); return
+                if m == "PUT":
+                    if any(o.get("privateIpId") == data["privateIpId"] for o in world.public_ips.values() if o is not x):
+                        return self.send(409, {"code": "Conflict", "message": "private IP already has a public IP"})
+                    x.update(privateIpId=data["privateIpId"], lifecycleState="ASSIGNED")
+                return self.send(200, x)
             return self.send(404, {"code": "NotFound", "message": f"{m} {p}"})
 
         def do_GET(self):
@@ -167,6 +204,9 @@ def make_handler(world: World):
             self.route(self.rfile.read(int(self.headers.get("content-length", 0))))
 
         do_PUT = do_POST
+
+        def do_DELETE(self):
+            self.route(b"")
 
     return H
 
@@ -181,7 +221,7 @@ def check(cond: bool, msg: str) -> None:
         fails += 1
 
 
-def run(scenario: dict, *args: str):
+def run(scenario: dict, *args: str, notified: bool = False):
     world = World(scenario)
     srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(world))
     threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -194,6 +234,9 @@ def run(scenario: dict, *args: str):
             f"[DEFAULT]\nuser=ocid1.user.oc1..test\nfingerprint=aa:bb\ntenancy={TENANCY}\n"
             f"region=eu-paris-1\nkey_file={tmp / 'key.pem'}\n", encoding="utf-8")
         (tmp / "id.pub").write_text("ssh-ed25519 AAAATEST test\n", encoding="utf-8")
+        if notified:
+            (tmp / "state").mkdir()
+            (tmp / "state" / "VM-ORACLE-PRETE.txt").write_text("déjà annoncée", encoding="utf-8")
         env = dict(os.environ, PLS_OCI_ENDPOINT=f"http://127.0.0.1:{srv.server_port}",
                    PLS_STATE_DIR=str(tmp / "state"), PLS_TEST="1")
         r = subprocess.run([sys.executable, str(SCRIPT), "--config", str(tmp / "config"),
@@ -224,7 +267,9 @@ check({("6", 22), ("6", 80), ("6", 443), ("17", 8890), ("17", 8189), ("6", 8189)
       "Security List : 22, 80, 443, 8890/udp, 8189/udp+tcp")
 check(len(w.sl["ingressSecurityRules"]) == 7, "règles existantes conservées, pas de doublon pour 22")
 check(w.rt["routeRules"][0]["networkEntityId"] == "igw1", "route 0.0.0.0/0 vers la passerelle Internet")
-check("203.0.113.7" in ready, "IP publique écrite dans VM-ORACLE-PRETE.txt")
+check("198.51.100.9" in ready, "IP RÉSERVÉE écrite dans VM-ORACLE-PRETE.txt")
+check(set(w.public_ips) == {"res1"} and w.public_ips["res1"]["privateIpId"] == "pip1"
+      and w.public_ips["res1"]["lifetime"] == "RESERVED", "IP éphémère retirée, IP réservée attachée à l'adresse principale")
 
 print("2. Pas de place nulle part")
 r, w, ready = run({"launch": {}})
@@ -236,11 +281,24 @@ r, w, _ = run({"launch": {"VM.Standard.A1.Flex": "429"}})
 check(r.returncode == 3, f"code 3 (obtenu {r.returncode})")
 check(len(w.launches) == 1, "s'arrête au premier refus, n'insiste pas")
 
-print("4. L'instance existe déjà")
+print("4. L'instance existe déjà et a été annoncée")
 r, w, ready = run({"launch": {}, "instances": [
-    {"id": "inst1", "displayName": "ps4-live-share", "shape": "VM.Standard.A1.Flex", "lifecycleState": "RUNNING"}]})
+    {"id": "inst1", "displayName": "ps4-live-share", "shape": "VM.Standard.A1.Flex", "lifecycleState": "RUNNING"}]},
+    notified=True)
 check(r.returncode == 0 and not w.launches, "aucune création, code 0")
 check(not any(c.startswith(("POST", "PUT")) for c in w.calls), "aucune modification (ni réseau ni instance)")
+
+print("4 bis. L'instance existe mais un passage a été interrompu avant la fin")
+r, w, ready = run({"launch": {}, "instances": [
+    {"id": "inst1", "displayName": "ps4-live-share", "shape": "VM.Standard.A1.Flex", "lifecycleState": "RUNNING"}]})
+check(r.returncode == 0 and not w.launches, "aucune nouvelle VM")
+check("198.51.100.9" in ready and w.public_ips.get("res1", {}).get("lifecycleState") == "ASSIGNED",
+      "la mise en place est terminée : IP réservée attachée et annoncée")
+
+print("4 ter. IP réservée refusée par Oracle")
+r, w, ready = run({"launch": {"VM.Standard.A1.Flex": "ok"}, "reserved_fail": True})
+check(r.returncode == 0 and "203.0.113.7" in ready, "VM annoncée avec son IP éphémère, intacte")
+check(list(w.public_ips) == ["eph1"], "rien n'a été retiré")
 
 print("5. Une autre instance active existe")
 r, w, _ = run({"launch": {"VM.Standard.E2.1.Micro": "ok"}, "instances": [

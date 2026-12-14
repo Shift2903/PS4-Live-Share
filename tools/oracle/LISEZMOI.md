@@ -23,6 +23,23 @@ Il n'a besoin que de Python et du module `cryptography`, déjà installés sur c
 - Il ne fait aucun appel de mise à niveau du compte et ne crée aucune ressource payante.
 - Il pose la clé SSH de ce PC, `~/.ssh/id_ed25519.pub`, sur la VM.
 
+## Et ensuite, tout seul
+
+Quand la VM est créée, le script enchaîne sans intervention :
+
+1. il remplace l'IP publique temporaire par une **IP réservée** `ps4-live-share-ip` : elle est gratuite tant qu'elle est attachée et ne change jamais, donc le DNS reste valable. Si Oracle refuse, la VM garde son IP temporaire ;
+2. il lance `deployer.ps1`, qui :
+   - attend que la VM accepte SSH ;
+   - copie `cloud/` ;
+   - exécute `cloud/setup-vm.sh` (paquets, pare-feu, Docker, secrets, démarrage) ;
+   - rapatrie `secrets.txt` dans `%USERPROFILE%\.ps4-live-share\`, lisible par toi seul.
+
+Il ne reste alors qu'à faire pointer `stream.ondewave.fr` vers l'IP (DNS Cloudflare, nuage gris) et à lancer la vérification. Pour relancer l'installation à la main :
+
+```powershell
+.\tools\oracle\deployer.ps1 -Ip IP_VM
+```
+
 ## Étape 1 — créer la clé d'API (toi seul, 3 minutes)
 
 C'est un identifiant de ton compte : je ne le crée pas à ta place, et il ne va **jamais** dans le dépôt.

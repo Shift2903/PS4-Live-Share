@@ -24,7 +24,8 @@ PS4-Live-Share/
 │   ├── mediamtx.template.yml   config MediaMTX (modèle sans secrets)
 │   ├── Caddyfile               HTTPS automatique pour stream.ondewave.fr
 │   ├── init-secrets.sh         génère mediamtx.yml + secrets.txt
-│   └── open-firewall.sh        ouvre les ports dans iptables (image Oracle)
+│   ├── open-firewall.sh        ouvre les ports dans iptables (image Oracle)
+│   └── setup-vm.sh             installe tout sur la VM : paquets, pare-feu, Docker, secrets, démarrage
 ├── website/                    à déployer sur Cloudflare Pages (projet ps4-live-share)
 │   ├── index.html
 │   ├── style.css
@@ -43,6 +44,7 @@ PS4-Live-Share/
 ├── tools/oracle/
 │   ├── creer_vm.py             crée la VM Always Free par l'API Oracle (garde-fous 0 €)
 │   ├── installer-tache.ps1     tâche planifiée Windows : un essai toutes les 5 min
+│   ├── deployer.ps1            installe le serveur sur la VM depuis le PC (étapes 3 et 4)
 │   └── LISEZMOI.md             clé d'API à créer, installation, journal
 ├── docs/
 │   ├── CHECKLIST-MISE-EN-LIGNE.md  étapes à cocher jusqu'au premier direct
@@ -166,6 +168,12 @@ Resolve-DnsName live.ondewave.fr -Server 1.1.1.1       # IP Cloudflare : normal
 ---
 
 ## 3. Préparer la VM
+
+> **Automatique** : dès que la tâche planifiée crée la VM, elle attache une IP réservée puis lance
+> `tools/oracle/deployer.ps1`, qui fait les étapes 3 et 4 ci-dessous avec `cloud/setup-vm.sh`
+> (Docker vient des dépôts Ubuntu). Les secrets sont générés **sur la VM** puis rapatriés dans
+> `%USERPROFILE%\.ps4-live-share\secrets.txt`. Pour relancer à la main :
+> `.\tools\oracle\deployer.ps1 -Ip IP_VM`. Les étapes détaillées restent utiles en cas de problème.
 
 Windows 10 contient déjà `ssh` et `scp` : tout se fait depuis **PowerShell**, sans WSL.
 

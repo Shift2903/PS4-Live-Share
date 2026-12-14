@@ -13,7 +13,9 @@
 
 ## 1. VM Oracle (bloqué : « Out of capacity » à Paris)
 
-- [ ] Clé d'API Oracle créée et tâche d'essais automatiques installée (`tools/oracle/LISEZMOI.md`). Elle crée la VM, le réseau et ouvre les ports dès qu'Oracle a de la place.
+- [x] Clé d'API Oracle créée et tâche d'essais automatiques installée le 14/12/2026 (`tools/oracle/LISEZMOI.md`).
+
+> **Tout le bloc 1, ainsi que les blocs 3 et 4, sont automatiques** : à la création, la tâche attache l'IP réservée, puis lance `tools/oracle/deployer.ps1`, qui installe le serveur. Les cases ci-dessous servent seulement à vérifier (journaux `creer-vm.log` et `deployer.log` dans `%USERPROFILE%\.ps4-live-share\`). Si l'installation a échoué, relance-la : `.\tools\oracle\deployer.ps1 -Ip IP_VM`.
 
 - [ ] Instance `ps4-live-share` créée : Ubuntu 24.04, **VM.Standard.A1.Flex 1 OCPU / 6 Go**, ou en repli **VM.Standard.E2.1.Micro**. Les deux sont *Always Free-eligible*. (README §1)
 - [ ] Clé SSH `ps4-live-share` collée à la création.
@@ -30,17 +32,17 @@
 - [ ] Cloudflare : **A `stream` → `IP_VM`, DNS only (nuage gris)**. Pas d'AAAA. (README §2.1)
 - [ ] `Resolve-DnsName stream.ondewave.fr -Server 1.1.1.1` renvoie `IP_VM`.
 
-## 3. Préparation de la VM (README §3)
+## 3. Préparation de la VM (README §3 — faite par `deployer.ps1`)
 
 - [ ] `scp -r cloud ubuntu@IP_VM:ps4-live-share`
 - [ ] `sudo apt update && sudo apt -y upgrade && sudo apt -y install ca-certificates curl openssl iptables-persistent`
 - [ ] `sudo ./open-firewall.sh` **avant** Docker.
 - [ ] Docker installé, `ubuntu` dans le groupe `docker`, `docker run --rm hello-world` OK.
 
-## 4. Serveur (README §4)
+## 4. Serveur (README §4 — fait par `deployer.ps1`)
 
 - [ ] `./init-secrets.sh IP_VM` (l'IP **publique**, le script refuse une IP privée).
-- [ ] `secrets.txt` copié en lieu sûr **hors du dépôt** (gestionnaire de mots de passe).
+- [ ] `secrets.txt` rapatrié dans `%USERPROFILE%\.ps4-live-share\` **hors du dépôt** (à copier aussi dans un gestionnaire de mots de passe).
 - [ ] `docker compose up -d`, puis dans les journaux :
   - [ ] Caddy : `certificate obtained successfully` ;
   - [ ] MediaMTX : SRT sur `:8890`, WebRTC sur `:8889` et `:8189`.

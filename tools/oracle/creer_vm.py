@@ -59,6 +59,7 @@ SUBNET_NAME = f"{NAME}-public"
 IGW_NAME = f"{NAME}-igw"
 BOOT_GB = 50
 TASK_NAME = "PS4 Live Share - creer la VM Oracle"
+RESERVED_IP_NAME = f"{NAME}-ip"
 STATE_DIR = Path(os.environ.get("PLS_STATE_DIR") or Path.home() / ".ps4-live-share")
 TEST_MODE = bool(os.environ.get("PLS_TEST"))  # tests : pas de fichier sur le Bureau, ni alerte, ni tâche modifiée
 
@@ -280,11 +281,103 @@ def public_ip(oci: Oci, comp: str, inst_id: str) -> str | None:
     return None
 
 
+def primary_private_ip(oci: Oci, comp: str, inst_id: str) -> str | None:
+    for a in oci.list_all("iaas", "/20160918/vnicAttachments", {"compartmentId": comp, "instanceId": inst_id}):
+        if a.get("lifecycleState") == "ATTACHED":
+            for p in oci.list_all("iaas", "/20160918/privateIps", {"vnicId": a["vnicId"]}):
+                if p.get("isPrimary"):
+                    return p["id"]
+    return None
+
+
+def wait_public_ip(oci: Oci, ip_id: str, want: str, timeout: int = 120) -> dict:
+    t0 = time.time()
+    while True:
+        obj = oci.call("GET", "iaas", f"/20160918/publicIps/{ip_id}")
+        if obj.get("lifecycleState") == want:
+            return obj
+        if time.time() - t0 > timeout:
+            raise OciError(0, "Timeout", f"IP {ip_id[-12:]} pas {want} après {timeout} s")
+        time.sleep(3)
+
+
+def reserve_ip(oci: Oci, comp: str, inst_id: str) -> str | None:
+    """Remplace l'IP publique éphémère par une IP réservée (gratuite tant qu'elle est attachée),
+    pour que l'enregistrement DNS « stream » ne change jamais. En cas d'échec, garde
+    (ou rétablit) une IP éphémère : la VM reste joignable."""
+    pid = primary_private_ip(oci, comp, inst_id)
+    if not pid:
+        log("IP réservée : adresse privée principale introuvable, IP éphémère conservée.")
+        return public_ip(oci, comp, inst_id)
+    reserved = [r for r in oci.list_all("iaas", "/20160918/publicIps",
+                                        {"scope": "REGION", "compartmentId": comp, "lifetime": "RESERVED"})
+                if r.get("displayName") == RESERVED_IP_NAME and r.get("lifecycleState") not in ("TERMINATED", "TERMINATING")]
+    if reserved and reserved[0].get("privateIpId") == pid and reserved[0].get("lifecycleState") == "ASSIGNED":
+        return reserved[0]["ipAddress"]
+    try:
+        # 1) l'IP réservée est créée d'abord, sans attache : si ça échoue, rien n'a été retiré.
+        rip = reserved[0] if reserved else oci.call("POST", "iaas", "/20160918/publicIps", body={
+            "compartmentId": comp, "lifetime": "RESERVED", "displayName": RESERVED_IP_NAME})
+        if not reserved:
+            rip = wait_public_ip(oci, rip["id"], "AVAILABLE")
+        # 2) retrait de l'IP éphémère actuelle, 3) attache de l'IP réservée.
+        cur = None
+        try:
+            cur = oci.call("POST", "iaas", "/20160918/publicIps/actions/getByPrivateIpId", body={"privateIpId": pid})
+        except OciError as e:
+            if e.status != 404:
+                raise
+        if cur and cur.get("lifetime") == "EPHEMERAL":
+            oci.call("DELETE", "iaas", f"/20160918/publicIps/{cur['id']}")
+            t0 = time.time()
+            while time.time() - t0 < 120:
+                try:
+                    oci.call("POST", "iaas", "/20160918/publicIps/actions/getByPrivateIpId", body={"privateIpId": pid})
+                except OciError as e:
+                    if e.status == 404:
+                        break
+                    raise
+                time.sleep(3)
+        oci.call("PUT", "iaas", f"/20160918/publicIps/{rip['id']}", body={"privateIpId": pid})
+        rip = wait_public_ip(oci, rip["id"], "ASSIGNED")
+        log(f"IP réservée attachée : {rip['ipAddress']}")
+        return rip["ipAddress"]
+    except OciError as e:
+        log(f"IP réservée impossible ({e}) : on garde une IP éphémère.")
+        if not public_ip(oci, comp, inst_id):
+            try:
+                oci.call("POST", "iaas", "/20160918/publicIps", body={
+                    "compartmentId": comp, "lifetime": "EPHEMERAL", "privateIpId": pid})
+                time.sleep(5)
+            except OciError as e2:
+                log(f"IP éphémère impossible à rétablir ({e2}) : voir la console.")
+        return public_ip(oci, comp, inst_id)
+
+
+def start_deploy(ip: str | None) -> None:
+    """Lance tools/oracle/deployer.ps1 en arrière-plan : il installe le serveur sur la VM."""
+    if not ip or TEST_MODE or os.name != "nt":
+        return
+    script = Path(__file__).with_name("deployer.ps1")
+    cmd = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script), "-Ip", ip]
+    base = subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP
+    for flags in (base | 0x01000000, base):  # 0x01000000 = CREATE_BREAKAWAY_FROM_JOB (survit à la tâche)
+        try:
+            subprocess.Popen(cmd, creationflags=flags, close_fds=True)
+            log(f"Installation du serveur lancée (journal : {STATE_DIR / 'deployer.log'})")
+            return
+        except OSError:
+            continue
+    log("Impossible de lancer deployer.ps1 : le lancer à la main.")
+
+
 def notify(ip: str | None, shape: str) -> None:
     desktop = Path.home() / "Desktop"
     text = (f"VM Oracle « {NAME} » créée le {dt.datetime.now():%d/%m/%Y à %H:%M}.\n"
             f"Forme : {shape}\nIP publique : {ip or 'pas encore visible, voir la console'}\n\n"
-            "Suite : docs/CHECKLIST-MISE-EN-LIGNE.md (IP réservée, DNS stream, etc.).\n")
+            "L'installation du serveur a été lancée automatiquement (journal : "
+            f"{STATE_DIR / 'deployer.log'}).\n"
+            "Suite : docs/CHECKLIST-MISE-EN-LIGNE.md (DNS stream, vérification).\n")
     for d in ((STATE_DIR,) if TEST_MODE else (desktop, STATE_DIR)):
         try:
             (d / "VM-ORACLE-PRETE.txt").write_text(text, encoding="utf-8")
@@ -305,9 +398,14 @@ def run(oci: Oci, ssh_key: str, dry_run: bool) -> int:
     if mine:
         inst = mine[0]
         ip = public_ip(oci, comp, inst["id"]) if inst["lifecycleState"] == "RUNNING" else None
-        log(f"L'instance existe déjà ({inst['lifecycleState']}, {inst['shape']}), IP {ip or '?'}. Rien à faire.")
         if inst["lifecycleState"] == "RUNNING" and not (STATE_DIR / "VM-ORACLE-PRETE.txt").exists():
+            # Un passage précédent a créé la VM sans aller au bout (coupure, PC éteint…) : on termine.
+            log(f"L'instance existe ({inst['shape']}) mais n'a pas été annoncée : fin de la mise en place.")
+            ip = reserve_ip(oci, comp, inst["id"]) or ip
             notify(ip, inst["shape"])
+            start_deploy(ip)
+            return 0
+        log(f"L'instance existe déjà ({inst['lifecycleState']}, {inst['shape']}), IP {ip or '?'}. Rien à faire.")
         return 0
     if instances:
         log("Refus : une autre instance active existe dans le compte "
@@ -356,8 +454,10 @@ def run(oci: Oci, ssh_key: str, dry_run: bool) -> int:
                 if ip:
                     break
                 time.sleep(5)
+            ip = reserve_ip(oci, comp, inst["id"]) or ip
             log(f"VM prête : {s['shape']}, IP publique {ip}")
             notify(ip, s["shape"])
+            start_deploy(ip)
             return 0
         if i + 1 < len(SHAPES) and not dry_run:
             time.sleep(0 if TEST_MODE else 20)  # espace les appels pour éviter « Too many requests »
