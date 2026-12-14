@@ -2,9 +2,10 @@
   PS4 Live Share — vérification du déploiement, depuis ton PC Windows.
 
   Contrôle, sans rien modifier :
-    1. le DNS (stream -> la VM, sans proxy Cloudflare ; live -> l'hébergement) ;
+    1. le DNS (stream -> la VM, sans proxy Cloudflare ; live -> Cloudflare Pages) ;
     2. le serveur stream.ondewave.fr (certificat, redirection, 404, CORS, refus d'un faux code) ;
-    3. le site live.ondewave.fr (HTTPS, redirection sans boucle, en-têtes, lecteur à jour) ;
+    3. le site live.ondewave.fr sur Cloudflare Pages (HTTPS, redirection, en-têtes de _headers,
+       pas de CORS ouvert, lecteur à jour) ;
     4. avec -SecretsFile : le code spectateur, puis une vraie publication SRT de test (ffmpeg)
        et une négociation WHEP qui doit renvoyer les adresses WebRTC de la VM.
 
@@ -136,8 +137,8 @@ else {
   try {
     $l = @(Resolve-DnsName $SiteHost -Server 1.1.1.1 -ErrorAction Stop | Where-Object { $_.Type -eq 'A' } | ForEach-Object IPAddress)
     if ($l.Count -eq 0) { Write-Result 'ECHEC' "$SiteHost n'a pas d'adresse IPv4" }
-    elseif (Test-Cloudflare $l[0]) { Write-Result 'ATTN' "$SiteHost passe par le proxy Cloudflare : le mode SSL doit être « Full (strict) », sinon le .htaccess crée une boucle de redirection" }
-    else { Write-Result 'OK' "$SiteHost -> $($l -join ', ')" }
+    elseif (Test-Cloudflare $l[0]) { Write-Result 'OK' "$SiteHost -> Cloudflare ($($l -join ', ')) : servi par Cloudflare Pages" }
+    else { Write-Result 'ATTN' "$SiteHost -> $($l -join ', ') : pas une IP Cloudflare. Le CNAME live doit pointer sur ps4-live-share.pages.dev, nuage orange" }
   } catch { Write-Result 'ECHEC' "$SiteHost ne se résout pas" }
 }
 
@@ -175,19 +176,25 @@ $s = Invoke-Http -Method GET -Url "$siteBase/"
 if ($s.Error) { Write-Result 'ECHEC' "Injoignable : $($s.Error)" }
 else {
   if ($s.Status -eq 200 -and $s.Body -match 'player\.js') { Write-Result 'OK' "Page du lecteur servie (200)" }
-  else { Write-Result 'ECHEC' "GET / -> $($s.Status) : la page du lecteur n'est pas servie (dossier racine du multisite ?)" }
+  else { Write-Result 'ECHEC' "GET / -> $($s.Status) : la page du lecteur n'est pas servie (domaine personnalisé du projet Pages actif ?)" }
   if ($s.Cert) { Write-Result 'OK' ("Certificat valide, expire dans " + [int]($s.Cert.NotAfter - (Get-Date)).TotalDays + " jours") }
   $js = Invoke-Http -Method GET -Url "$siteBase/player.js"
   if ($js.Status -eq 200 -and $js.Body.Contains("'$whep'")) { Write-Result 'OK' "player.js pointe sur $whep" }
   else { Write-Result 'ECHEC' "player.js absent ou whepUrl différent de $whep" }
-  if ($Local) { Write-Result 'SKIP' "En-têtes .htaccess et redirection non vérifiés en mode local" }
+  if ($Local) { Write-Result 'SKIP' "En-têtes _headers et redirection non vérifiés en mode local" }
   else {
     $csp = $s.Headers['Content-Security-Policy']
     if ($csp -and $csp.Contains("connect-src $streamBase")) { Write-Result 'OK' "CSP présente, connect-src $streamBase" }
-    else { Write-Result 'ECHEC' "CSP absente ou sans connect-src $streamBase : .htaccess pas envoyé, ou fichiers cachés oubliés" }
+    else { Write-Result 'ECHEC' "CSP absente ou sans connect-src $streamBase : _headers absent de l'archive déployée sur Pages ?" }
+    if ($csp -and $csp.Contains("frame-ancestors 'none'") -and $s.Headers['X-Frame-Options'] -eq 'DENY') { Write-Result 'OK' "Intégration dans un autre site interdite (frame-ancestors, X-Frame-Options)" }
+    else { Write-Result 'ECHEC' "frame-ancestors 'none' ou X-Frame-Options: DENY absent" }
     if ($s.Headers['X-Robots-Tag'] -match 'noindex') { Write-Result 'OK' "noindex actif" } else { Write-Result 'ATTN' "X-Robots-Tag noindex absent" }
-    $ht = Invoke-Http -Method GET -Url "$siteBase/.htaccess"
-    if ($ht.Status -in 403, 404) { Write-Result 'OK' ".htaccess non téléchargeable ($($ht.Status))" } else { Write-Result 'ECHEC' ".htaccess lisible ($($ht.Status))" }
+    $manquants = @('X-Content-Type-Options', 'Referrer-Policy', 'Permissions-Policy', 'Strict-Transport-Security') | Where-Object { -not $s.Headers[$_] }
+    if ($manquants.Count -eq 0) { Write-Result 'OK' "nosniff, Referrer-Policy, Permissions-Policy et HSTS présents" } else { Write-Result 'ECHEC' ("En-têtes absents : " + ($manquants -join ', ')) }
+    $acao = $s.Headers['Access-Control-Allow-Origin']
+    if (-not $acao) { Write-Result 'OK' "Pas de CORS ouvert sur le site" } else { Write-Result 'ATTN' "Access-Control-Allow-Origin: $acao sur le site (ligne « ! Access-Control-Allow-Origin » absente de _headers ?)" }
+    $hd = Invoke-Http -Method GET -Url "$siteBase/_headers"
+    if ($hd.Body -match 'Content-Security-Policy:') { Write-Result 'ECHEC' "_headers est téléchargeable tel quel" } else { Write-Result 'OK' "_headers non exposé ($($hd.Status))" }
     $url = "http://$SiteHost/"; $ok = $false
     for ($i = 0; $i -lt 5; $i++) {
       $x = Invoke-Http -Method GET -Url $url
@@ -197,7 +204,7 @@ else {
       break
     }
     if ($ok) { Write-Result 'OK' "http:// redirige vers https:// sans boucle" }
-    elseif ($i -ge 5) { Write-Result 'ECHEC' "Boucle de redirection sur http://$SiteHost (proxy Cloudflare en SSL « Flexible » ?)" }
+    elseif ($i -ge 5) { Write-Result 'ECHEC' "Boucle de redirection sur http://$SiteHost" }
     else { Write-Result 'ATTN' "Redirection http -> https non confirmée (arrivée sur $url)" }
   }
 }

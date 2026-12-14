@@ -1,0 +1,18 @@
+# PS4 Live Share — live.ondewave.fr (Cloudflare Pages, projet séparé de la boutique)
+# Mêmes protections que l'ancien .htaccess OVH. Cloudflare Pages lit ce fichier
+# au déploiement et ne le sert jamais aux visiteurs.
+# Le HTTPS est fourni par Cloudflare ; HSTS empêche ensuite tout retour en HTTP.
+# Pas de liste de dossiers sur Pages : l'ancien « Options -Indexes » n'a pas d'équivalent à écrire.
+
+/*
+  X-Robots-Tag: noindex, nofollow
+  Referrer-Policy: no-referrer
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+  Strict-Transport-Security: max-age=31536000
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; connect-src https://stream.ondewave.fr; frame-ancestors 'none'; base-uri 'none'; form-action 'self'
+  Cache-Control: no-cache
+  # Pages ajoute « Access-Control-Allow-Origin: * » par défaut : aucun autre site
+  # n'a besoin de lire ces fichiers, on le retire.
+  ! Access-Control-Allow-Origin

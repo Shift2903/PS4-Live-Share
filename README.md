@@ -3,8 +3,8 @@
 Diffusion vidéo privée à faible latence sur `https://live.ondewave.fr`, à **0 €/mois** :
 
 ```
- Source vidéo (H.264)                 VM Oracle Cloud Always Free               Hébergement OVH
- ────────────────────                 ───────────────────────────               ───────────────
+ Source vidéo (H.264)                 VM Oracle Cloud Always Free               Cloudflare Pages
+ ────────────────────                 ───────────────────────────               ────────────────
                        SRT chiffré     ┌──────────────────────────┐   HTTPS     live.ondewave.fr
   émetteur SRT  ─────────────────────▶ │ MediaMTX  :8890/udp      │ ◀────────── index.html
   (sortant,           + identifiants   │   └─ WebRTC :8189 udp/tcp│   (WHEP)    player.js
@@ -15,7 +15,7 @@ Diffusion vidéo privée à faible latence sur `https://live.ondewave.fr`, à **
 
 - **Ingestion** : SRT sur `udp/8890`, avec un identifiant et un mot de passe (`streamid`) et un chiffrement AES (`passphrase`). La source se connecte vers le serveur : tu n'as aucun port à ouvrir sur ta box.
 - **Diffusion** : WebRTC (WHEP), avec environ 0,3 à 1 s de latence. Seul le site `https://live.ondewave.fr` peut l'appeler (CORS). Chaque lecture exige le code spectateur.
-- **Site** : des fichiers statiques sur ton hébergement OVH, dans un dossier séparé. Le site `ondewave.fr` n'est pas touché.
+- **Site** : des fichiers statiques sur **Cloudflare Pages** (offre gratuite), dans un projet `ps4-live-share` séparé de celui de la boutique. Le site `ondewave.fr`, `www` et la messagerie ne sont pas touchés.
 
 ```
 PS4-Live-Share/
@@ -25,11 +25,11 @@ PS4-Live-Share/
 │   ├── Caddyfile               HTTPS automatique pour stream.ondewave.fr
 │   ├── init-secrets.sh         génère mediamtx.yml + secrets.txt
 │   └── open-firewall.sh        ouvre les ports dans iptables (image Oracle)
-├── website/                    à envoyer sur l'hébergement OVH
+├── website/                    à déployer sur Cloudflare Pages (projet ps4-live-share)
 │   ├── index.html
 │   ├── style.css
 │   ├── player.js               lecteur WHEP, état du direct, reconnexion
-│   ├── .htaccess               HTTPS forcé, CSP, noindex
+│   ├── _headers                en-têtes de sécurité (CSP, noindex, anti-iframe), lus par Pages
 │   └── robots.txt
 ├── tests/local/
 │   └── prepare-local-test.ps1  banc de test sur ton PC Windows (sans VM)
@@ -45,8 +45,8 @@ PS4-Live-Share/
 | Partie | État |
 |--------|------|
 | Serveur relais (`cloud/` : MediaMTX 1.9.3 + Caddy) | **Prêt**, testé sur un banc local Windows (voir [section 11](#11-ce-qui-a-été-réellement-testé)). Pas encore déployé sur Oracle Cloud |
-| Site spectateur (`website/` : lecteur WHEP) | **Prêt**, testé en local. Pas encore mis en ligne sur OVH |
-| DNS (`stream` et `live`, chez Cloudflare) | **À faire** (section 2) |
+| Site spectateur (`website/` : lecteur WHEP) | **En ligne** sur Cloudflare Pages (`ps4-live-share.pages.dev`, domaine `live.ondewave.fr`) ; la lecture attend le serveur |
+| DNS (`stream` et `live`, chez Cloudflare) | `live` **fait** (CNAME vers Pages) ; `stream` **à faire** dès que la VM existe (section 2.1) |
 | Vérification du déploiement (`tests/remote/`) | **Prêt**, testé contre le banc local ; à lancer après le déploiement (section 5.1) |
 | Émetteur vidéo sur la PS4 | **Pas commencé**. Le serveur attend du H.264 dans du MPEG-TS sur SRT chiffré (section 6) ; aucun code console dans ce dépôt |
 
@@ -87,12 +87,14 @@ Pour arrêter le test, fais Ctrl+C dans les trois fenêtres.
 2. **Compute → Instances → Create instance** :
    - Image : **Canonical Ubuntu 24.04** (ou 22.04)
    - Shape : **Ampere → VM.Standard.A1.Flex**, avec 1 OCPU et 6 Go de RAM (cela suffit largement ; l'offre gratuite va jusqu'à 4 OCPU et 24 Go).
-   - Réseau : garde le VCN créé par défaut et coche **Assign a public IPv4 address**.
+   - Réseau : **Create new virtual cloud network** et **Create new public subnet**. Avec un VCN créé dans ce formulaire, la case d'IPv4 publique peut rester grisée : ce n'est pas grave, on attache une IP réservée à l'étape 4 ci-dessous.
    - Clé SSH : ajoute ta clé publique (`~/.ssh/id_ed25519.pub`).
 3. Note l'**IP publique** de l'instance (on l'appelle `IP_VM` ci-dessous).
 4. Pour que l'IP ne change jamais : **Instance → Attached VNICs → IPv4 Addresses → Edit → Reserved public IP**. Une IP réservée reste gratuite tant qu'elle est attachée à une instance.
 
-> Si Oracle affiche « Out of capacity » pour l'A1, réessaie plus tard ou choisis un autre *Availability Domain*. C'est fréquent et sans gravité.
+> Si Oracle affiche « Out of capacity » pour l'A1, réessaie plus tard. La région Paris n'a qu'un *Availability Domain* : il n'y a pas d'autre choix que d'attendre. La forme **VM.Standard.E2.1.Micro** (1 Go de RAM, aussi *Always Free*) suffit pour relayer un seul flux à un seul spectateur ; c'est la solution de repli.
+>
+> **Ne clique jamais sur « Upgrade »** : le projet reste en offre gratuite. Une alerte budget à 1 € est en place sur le compte.
 
 ### 1.1 Ouvrir les ports dans la console Oracle (Security List)
 
@@ -110,9 +112,9 @@ Le port 22 (SSH) est déjà ouvert par défaut.
 
 ---
 
-## 2. DNS chez Cloudflare (et site chez OVH)
+## 2. DNS chez Cloudflare
 
-Les serveurs DNS de `ondewave.fr` sont chez **Cloudflare** (`jasper` et `kayleigh.ns.cloudflare.com`), pas chez OVH : c'est donc dans Cloudflare qu'on ajoute les deux sous-domaines. Le site `ondewave.fr`, `www` et la messagerie OVH (enregistrements MX et SPF) ne sont **pas** touchés : on ajoute seulement des lignes.
+Les serveurs DNS de `ondewave.fr` sont chez **Cloudflare**. Le site `ondewave.fr`, `www` (projet Pages de la boutique) et la messagerie OVH (MX, SPF, DKIM, autoconfig…) ne sont **pas** touchés : on n'ajoute que deux lignes.
 
 ### 2.1 `stream.ondewave.fr` → la VM
 
@@ -126,24 +128,20 @@ Les serveurs DNS de `ondewave.fr` sont chez **Cloudflare** (`jasper` et `kayleig
 
 > N'ajoute **pas** d'enregistrement AAAA pour `stream`, sauf si tu configures aussi l'IPv6 sur la VM. Sinon, certains navigateurs essaieront une adresse qui ne répond pas.
 
-### 2.2 `live.ondewave.fr` → l'hébergement mutualisé OVH
+### 2.2 `live.ondewave.fr` → Cloudflare Pages (fait le 14/12/2026)
 
-1. **Espace client OVH → Web Cloud → Hébergements → ton hébergement → onglet Multisite → Ajouter un domaine ou sous-domaine** :
-   - choisis `ondewave.fr` et saisis le sous-domaine `live` ;
-   - dossier racine : **`live`** (un dossier à part, distinct de celui de ton site actuel) ;
-   - coche **SSL**, mais **pas** la configuration automatique de la zone DNS : elle n'est pas chez OVH.
-2. OVH affiche alors les enregistrements à créer ailleurs : en général une adresse IPv4 (celle de l'hébergement, visible aussi dans **Informations générales**) et un enregistrement **TXT `ovhcontrol`** qui prouve que le domaine t'appartient. Crée-les dans Cloudflare, exactement comme OVH les indique :
-   - **A** `live` → IPv4 de l'hébergement, Proxy status **DNS only** (nuage gris) ;
-   - **TXT** `ovhcontrol.live` (ou le nom exact donné par OVH) → la valeur donnée par OVH.
-3. Attends que la ligne passe à l'état *Activé* dans l'onglet Multisite. Dans **Informations générales → Certificat SSL**, régénère le certificat si `live` n'y apparaît pas. Let's Encrypt chez OVH n'y arrive que si `live` pointe directement sur l'hébergement : c'est pour ça qu'on laisse le nuage gris.
+L'hébergement OVH gratuit (100 Mo) refuse d'ajouter un domaine de plus au Multisite. Le site spectateur est donc servi par **Cloudflare Pages**, gratuitement :
 
-> **Pourquoi pas le nuage orange pour `live` ?** Le `.htaccess` redirige vers HTTPS quand la requête arrive en HTTP. Si Cloudflare est en mode SSL « Flexible », il parle en HTTP à OVH, et la redirection tourne en boucle. En DNS only, ce piège n'existe pas.
+1. **Workers & Pages → Create application → Pages → Upload assets** : projet `ps4-live-share`, distinct du projet `onde` de la boutique.
+2. **ps4-live-share → Custom domains → Set up a custom domain** : `live.ondewave.fr`. Cloudflare crée lui-même l'enregistrement **CNAME `live` → `ps4-live-share.pages.dev`**, proxifié (nuage orange), et le certificat HTTPS.
 
-Vérifie depuis ton PC (la propagation est en général rapide chez Cloudflare) :
+Ici, le nuage orange est **normal et nécessaire** : c'est Pages qui sert le site. Seul `stream` doit rester gris.
+
+Vérifie depuis ton PC :
 
 ```powershell
-Resolve-DnsName stream.ondewave.fr -Server 1.1.1.1     # doit afficher IP_VM
-Resolve-DnsName live.ondewave.fr -Server 1.1.1.1       # doit afficher l'IP de l'hébergement OVH, pas une IP Cloudflare
+Resolve-DnsName stream.ondewave.fr -Server 1.1.1.1     # doit afficher IP_VM (pas une IP Cloudflare)
+Resolve-DnsName live.ondewave.fr -Server 1.1.1.1       # IP Cloudflare : normal
 ```
 
 ---
@@ -270,20 +268,23 @@ Les réponses 1 et 2 doivent contenir `Access-Control-Allow-Origin: https://live
 
 ---
 
-## 5. Mettre en ligne le site spectateur
+## 5. Mettre en ligne le site spectateur (Cloudflare Pages)
 
-1. Ouvre un client FTP/SFTP (FileZilla, ou `lftp` sous WSL) avec les identifiants FTP de l'hébergement OVH (**Hébergements → FTP-SSH**).
-2. Envoie **le contenu** de `website/` dans le dossier **`live/`** créé à l'étape 2.2, en y incluant `.htaccess`. Pense à afficher les fichiers cachés dans FileZilla.
+Le site est déjà en ligne. Pour publier une nouvelle version après une modification de `website/` :
 
-   ```bash
-   # Exemple avec lftp depuis WSL (remplace ftp.clusterXXX.hosting.ovh.net et ton identifiant)
-   lftp -u TON_LOGIN_FTP ftp.clusterXXX.hosting.ovh.net \
-        -e "mirror -R --verbose website/ live/; bye"
+1. Fabrique une archive avec les fichiers **à la racine** (pas de dossier `website/` dedans) :
+
+   ```powershell
+   Compress-Archive -Path website\* -DestinationPath $env:TEMP\live-site.zip -Force
    ```
 
+   `Compress-Archive` ignore les fichiers dont le nom commence par un point, mais `_headers` est bien inclus.
+2. **Cloudflare → Workers & Pages → ps4-live-share → Create deployment** → *Production* → glisse l'archive → **Save and deploy**.
 3. Ouvre `https://live.ondewave.fr` : l'écran de connexion doit s'afficher, avec le cadenas HTTPS.
 
-Si ton domaine de stream n'est pas `stream.ondewave.fr`, modifie **`whepUrl`** en haut de `player.js` et **`connect-src`** dans `.htaccess`.
+Le fichier `_headers` remplace l'ancien `.htaccess` d'OVH : CSP (`connect-src https://stream.ondewave.fr`, `frame-ancestors 'none'`), `X-Frame-Options: DENY`, `noindex`, `nosniff`, `no-referrer`, HSTS, `no-cache`, et retrait du `Access-Control-Allow-Origin: *` que Pages ajoute par défaut. Le passage de `http://` à `https://` est fait par Cloudflare. Pages ne sert jamais `_headers` aux visiteurs.
+
+Si ton domaine de stream n'est pas `stream.ondewave.fr`, modifie **`whepUrl`** en haut de `player.js` et **`connect-src`** dans `_headers`.
 
 ### 5.1 Vérifier l'ensemble depuis ton PC
 
@@ -373,7 +374,7 @@ Envoie-leur le **lien spectateur** de `secrets.txt` :
 https://live.ondewave.fr/#token=XXXXXXXXXXXXXXXXXXXX
 ```
 
-- Le jeton est après le `#` : il n'est **jamais envoyé** au serveur OVH et n'apparaît dans aucun journal. La page le retire aussitôt de la barre d'adresse.
+- Le jeton est après le `#` : il n'est **jamais envoyé** au serveur qui héberge la page (Cloudflare Pages) et n'apparaît dans aucun de ses journaux. La page le retire aussitôt de la barre d'adresse.
 - Ils peuvent aussi ouvrir `https://live.ondewave.fr` et saisir le code à la main.
 - Si le stream n'est pas lancé, la page affiche *Hors ligne* et se connecte **toute seule** dès qu'il démarre.
 - Tout est compatible avec Chrome, Edge, Firefox et Safari, sur PC, Android et iPhone.
@@ -451,7 +452,8 @@ sudo iptables -L INPUT -n --line-numbers | head -20
 - **Trafic sortant Oracle** : 10 To par mois gratuits. À 4,5 Mb/s, un spectateur consomme environ 2 Go par heure : 5 amis pendant 3 h par soir, tous les soirs, représentent environ 1 To par mois.
 - **CPU** : MediaMTX ne réencode rien, il ne fait que relayer les paquets. Une petite VM A1 supporte facilement des dizaines de spectateurs.
 - **Ton débit montant** : seul le flux unique de la source compte, quel que soit le nombre de spectateurs.
-- **Inactivité** : Oracle peut récupérer une VM *Always Free* jugée inactive (CPU durablement très bas). Passer le compte en *Pay As You Go* évite cela, et reste à 0 € si tu ne dépasses pas les limites gratuites.
+- **Inactivité** : Oracle peut récupérer une VM *Always Free* jugée inactive (CPU durablement très bas sur 7 jours). Le projet reste volontairement en offre gratuite (pas de *Pay As You Go*) : si la VM est récupérée, il suffit de la recréer et de relancer les étapes 3 et 4.
+- **Cloudflare Pages** : gratuit, 500 déploiements par mois, bande passante non facturée pour un site statique.
 
 ---
 
@@ -488,4 +490,15 @@ Tests exécutés le 13/12/2026 sur un PC Windows, avec le binaire officiel Media
 | Lecture SRT avec le code spectateur (`srtReadPassphrase` actif), sans passphrase puis avec celle de publication | Refusée les deux fois ; publication et lecteur WebRTC inchangés (vidéo 1280×720 affichée) |
 | `open-firewall.sh` relancé, avec un faux `iptables` (pas de Linux sur le poste de test) | Aucun doublon au 2e passage ; rien n'est enregistré si Docker tourne déjà ; refus sans sudo |
 
-**Non testé ici** (à vérifier sur la VM avec `verifier-deploiement.ps1`) : Caddy et Let's Encrypt, Docker, les pare-feu Oracle, le passage à travers Internet et les NAT, le `.htaccess` sur OVH, et le plein écran : le bouton appelle bien la fonction du navigateur, mais le navigateur de test ne l'autorise pas.
+Tests exécutés le 14/12/2026 sur le site publié (`https://ps4-live-share.pages.dev`) :
+
+| Test | Résultat |
+|------|----------|
+| `index.html`, `player.js`, `style.css`, `robots.txt` servis | 200, contenu identique au dépôt |
+| `http://` | 301 vers `https://` |
+| En-têtes de `_headers` (CSP, X-Frame-Options, noindex, nosniff, Referrer-Policy, Permissions-Policy, HSTS, no-cache) | Présents sur toutes les pages |
+| `Access-Control-Allow-Origin` | Absent (le `*` par défaut de Pages est retiré) |
+| `/_headers` | Non servi (Pages renvoie la page d'accueil) |
+| `whepUrl` de `player.js` | `https://stream.ondewave.fr/live/whep` |
+
+**Non testé ici** (à vérifier sur la VM avec `verifier-deploiement.ps1`) : Caddy et Let's Encrypt, Docker, les pare-feu Oracle, le passage à travers Internet et les NAT, la lecture WHEP réelle depuis `live.ondewave.fr`, et le plein écran : le bouton appelle bien la fonction du navigateur, mais le navigateur de test ne l'autorise pas.
