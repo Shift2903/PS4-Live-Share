@@ -30,8 +30,7 @@ services:
       - mediamtx
     ports:
       - "80:80"           # challenge Let's Encrypt + redirection vers HTTPS
-      - "443:443"
-      - "443:443/udp"     # HTTP/3
+      - "443:443"         # HTTPS (WHEP). Pas de 443/udp : HTTP/3 inutile ici, les navigateurs passent en TCP
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data

@@ -41,6 +41,7 @@ $cfg = Get-Content (Join-Path $root 'cloud\mediamtx.template.yml') -Raw -Encodin
 $cfg = $cfg.Replace('__PUBLISH_PASS__', $publishPass).
             Replace('__VIEWER_TOKEN__', $viewerToken).
             Replace('__SRT_PASSPHRASE__', $srtPassphrase).
+            Replace('__SRT_READ_PASSPHRASE__', (New-Secret 32)).
             Replace('__PUBLIC_IP__', '127.0.0.1')
 $cfg = $cfg -replace "webrtcAllowOrigin: '[^']*'", "webrtcAllowOrigin: '$origin'"
 # Écoute uniquement en local (pas d'alerte du pare-feu Windows, rien d'exposé au réseau).

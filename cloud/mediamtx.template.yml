@@ -77,3 +77,7 @@ paths:
     # fermée (environ 2 s en test) : elle doit donc réessayer après un refus.
     overridePublisher: no
     srtPublishPassphrase: __SRT_PASSPHRASE__ # chiffrement AES du flux SRT (10 à 79 caractères)
+    # Lecture en SRT fermée : le code spectateur ne sert qu'au lecteur WebRTC.
+    # Cette passphrase aléatoire n'est donnée à personne ; sans elle, toute
+    # lecture SRT est refusée (testé avec MediaMTX 1.9.3).
+    srtReadPassphrase: __SRT_READ_PASSPHRASE__

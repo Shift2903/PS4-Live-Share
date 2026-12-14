@@ -23,11 +23,13 @@ gen() { openssl rand -base64 96 | tr -dc 'A-Za-z0-9' | head -c "$1"; }
 PUBLISH_PASS="$(gen 24)"
 VIEWER_TOKEN="$(gen 20)"
 SRT_PASSPHRASE="$(gen 32)"
+SRT_READ_PASSPHRASE="$(gen 32)"   # ferme la lecture SRT ; n'est donnée à personne
 
 umask 077
 sed -e "s|__PUBLISH_PASS__|${PUBLISH_PASS}|" \
     -e "s|__VIEWER_TOKEN__|${VIEWER_TOKEN}|" \
     -e "s|__SRT_PASSPHRASE__|${SRT_PASSPHRASE}|" \
+    -e "s|__SRT_READ_PASSPHRASE__|${SRT_READ_PASSPHRASE}|" \
     -e "s|__PUBLIC_IP__|${PUBLIC_IP}|" \
     mediamtx.template.yml > mediamtx.yml
 

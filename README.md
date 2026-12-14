@@ -102,7 +102,6 @@ Pour arrêter le test, fais Ctrl+C dans les trois fenêtres.
 |-----------|------|------|
 | TCP | 80   | Let's Encrypt et redirection vers HTTPS |
 | TCP | 443  | API WHEP (HTTPS) |
-| UDP | 443  | HTTP/3 (facultatif) |
 | UDP | 8890 | Ingestion SRT |
 | UDP | 8189 | Média WebRTC |
 | TCP | 8189 | Média WebRTC (repli TCP) |
@@ -183,7 +182,9 @@ ssh ubuntu@IP_VM
 
 Tu es maintenant **sur la VM**. Toutes les commandes suivantes s'y tapent.
 
-L'image Ubuntu d'Oracle **bloque tout par défaut** avec iptables, en plus de la Security List. C'est le piège classique : il faut ouvrir les ports **aux deux endroits**. On le fait **avant** d'installer Docker, pour que les règles enregistrées ne contiennent pas celles de Docker.
+L'image Ubuntu d'Oracle **bloque tout par défaut** avec iptables (chaîne INPUT), en plus de la Security List. Le script ouvre les ports du projet dans iptables ; on le lance **avant** d'installer Docker, pour que les règles enregistrées ne contiennent pas celles de Docker. Il peut être relancé sans risque : il ne crée pas de doublons et n'enregistre rien si Docker tourne déjà.
+
+> Avec Docker, les ports publiés passent par la chaîne FORWARD, que Docker gère lui-même : la **Security List** reste donc l'étape indispensable. Les règles INPUT servent au trafic destiné à la VM elle-même (et au serveur s'il tourne un jour sans Docker). Ce fonctionnement n'a pas encore été vérifié sur une vraie VM Oracle : `verifier-deploiement.ps1` le confirmera.
 
 ```bash
 sudo apt update && sudo apt -y upgrade
@@ -401,7 +402,8 @@ Dans `mediamtx.yml`, duplique le bloc `viewer` en gardant **le même nom d'utili
 | Quelqu'un publie à ta place | Identifiants `ps4:<PUBLISH_PASS>` + passphrase SRT (AES) |
 | Quelqu'un coupe ton direct avec le mot de passe de publication, qui circule en clair dans le `streamid` | `overridePublisher: no` : toute 2e connexion est refusée tant que ta source émet |
 | Interception du flux montant | Chiffrement SRT AES-128/256 via `passphrase` |
-| Quelqu'un regarde sans y être invité | MediaMTX exige `viewer:<code>` pour chaque lecture (401 sinon) |
+| Quelqu'un regarde sans y être invité | MediaMTX exige `viewer:<code>` pour chaque lecture (400 en WHEP sinon) |
+| Lecture du flux en SRT, non chiffrée, avec le code spectateur | Fermée : `srtReadPassphrase` aléatoire, donnée à personne. Le code spectateur ne sert qu'au lecteur WebRTC |
 | Un autre site intègre ton lecteur | CORS limité à `https://live.ondewave.fr` + CSP `frame-ancestors 'none'` |
 | Exposition de l'admin MediaMTX | API, métriques, RTSP, RTMP et HLS désactivés ; Caddy n'expose que `/live/whep` |
 | Indexation par Google | `noindex` (meta + en-tête), `robots.txt` |
@@ -483,5 +485,7 @@ Tests exécutés le 13/12/2026 sur un PC Windows, avec le binaire officiel Media
 | `verifier-deploiement.ps1 -Local` contre le banc local | Tous les contrôles OK, dont publication SRT et WHEP 201 avec candidats `8189/udp` et `8189/tcp` |
 | Même script avec de faux secrets | Échecs détectés : code spectateur refusé, publication SRT rejetée ; secrets masqués |
 | Même script contre un vrai site HTTPS derrière Cloudflare | Détection de Cloudflare, vérification du certificat et des redirections OK |
+| Lecture SRT avec le code spectateur (`srtReadPassphrase` actif), sans passphrase puis avec celle de publication | Refusée les deux fois ; publication et lecteur WebRTC inchangés (vidéo 1280×720 affichée) |
+| `open-firewall.sh` relancé, avec un faux `iptables` (pas de Linux sur le poste de test) | Aucun doublon au 2e passage ; rien n'est enregistré si Docker tourne déjà ; refus sans sudo |
 
 **Non testé ici** (à vérifier sur la VM avec `verifier-deploiement.ps1`) : Caddy et Let's Encrypt, Docker, les pare-feu Oracle, le passage à travers Internet et les NAT, le `.htaccess` sur OVH, et le plein écran : le bouton appelle bien la fonction du navigateur, mais le navigateur de test ne l'autorise pas.
