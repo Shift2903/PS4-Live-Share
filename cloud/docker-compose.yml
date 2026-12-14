@@ -18,6 +18,8 @@ services:
       - "8189:8189/tcp"   # WebRTC : repli TCP pour les réseaux qui bloquent l'UDP
     expose:
       - "8889"            # API WHEP, accessible uniquement via Caddy
+    security_opt:
+      - "no-new-privileges:true"
     logging:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }
@@ -35,6 +37,8 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
+    security_opt:
+      - "no-new-privileges:true"
     logging:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }

@@ -10,6 +10,18 @@ if [[ ! "$PUBLIC_IP" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]]; then
   echo "Usage : $0 <IP_PUBLIQUE_DE_LA_VM>   (ex. $0 203.0.113.10)" >&2
   exit 1
 fi
+IFS=. read -r o1 o2 o3 o4 <<<"$PUBLIC_IP"
+for o in "$o1" "$o2" "$o3" "$o4"; do
+  if [[ "$o" =~ ^0[0-9] ]] || (( 10#$o > 255 )); then
+    echo "IP invalide : $PUBLIC_IP" >&2
+    exit 1
+  fi
+done
+if (( o1 == 10 || o1 == 127 || o1 == 0 || (o1 == 172 && o2 >= 16 && o2 <= 31) \
+      || (o1 == 192 && o2 == 168) || (o1 == 169 && o2 == 254) || (o1 == 100 && o2 >= 64 && o2 <= 127) )); then
+  echo "$PUBLIC_IP est une adresse privée : il faut l'IP PUBLIQUE de la VM (console Oracle)." >&2
+  exit 1
+fi
 
 if [[ -f mediamtx.yml && "${FORCE:-0}" != "1" ]]; then
   echo "mediamtx.yml existe déjà. Relancez avec FORCE=1 pour régénérer tous les secrets." >&2

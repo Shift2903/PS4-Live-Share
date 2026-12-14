@@ -35,9 +35,13 @@ PS4-Live-Share/
 │   └── prepare-local-test.ps1  banc de test sur ton PC Windows (sans VM)
 ├── tests/remote/
 │   └── verifier-deploiement.ps1  vérification du déploiement réel, depuis ton PC
+├── tests/static/
+│   └── check_config.py         cohérence des fichiers et absence de secrets (sans réseau)
 └── README.md
 ```
 
+> **Avant chaque commit**, lance `python tests/static/check_config.py` : il vérifie en une seconde que les domaines, les ports et les marqueurs de secrets restent cohérents entre tous les fichiers, et qu'aucun secret n'est suivi par Git. Il renvoie le nombre d'échecs (0 = tout va bien).
+>
 > **Avant de louer quoi que ce soit**, tu peux tester toute la chaîne sur ton PC : voir l'[étape 0](#0-test-local-sur-ton-pc-facultatif-mais-conseillé).
 
 ## État d'avancement
@@ -500,5 +504,7 @@ Tests exécutés le 14/12/2026 sur le site publié (`https://ps4-live-share.page
 | `Access-Control-Allow-Origin` | Absent (le `*` par défaut de Pages est retiré) |
 | `/_headers` | Non servi (Pages renvoie la page d'accueil) |
 | `whepUrl` de `player.js` | `https://stream.ondewave.fr/live/whep` |
+
+Durcissements ajoutés le 14/12/2026, **non testés faute de Docker et de Caddy sur le poste** (le script de vérification les couvre une fois la VM en ligne) : `no-new-privileges` sur les deux conteneurs ; Caddy limité aux méthodes OPTIONS, POST, PATCH et DELETE sur `/live/whep` avec un corps de 64 Ko au plus, et en-tête `Via` retiré. Testé : `init-secrets.sh` refuse désormais une IP mal formée (`300.1.1.1`, `08.1.1.1`) ou privée (`10.x`, `172.16-31.x`, `192.168.x`, `100.64-127.x`, `127.x`).
 
 **Non testé ici** (à vérifier sur la VM avec `verifier-deploiement.ps1`) : Caddy et Let's Encrypt, Docker, les pare-feu Oracle, le passage à travers Internet et les NAT, la lecture WHEP réelle depuis `live.ondewave.fr`, et le plein écran : le bouton appelle bien la fonction du navigateur, mais le navigateur de test ne l'autorise pas.

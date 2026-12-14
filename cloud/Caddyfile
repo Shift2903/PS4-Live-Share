@@ -11,9 +11,16 @@ stream.ondewave.fr {
 	encode zstd gzip
 
 	# Seuls les points d'entrée WHEP du chemin "live" sont exposés.
-	# (POST /live/whep, puis PATCH/DELETE /live/whep/<session>)
-	@whep path /live/whep /live/whep/*
+	# (OPTIONS pour le CORS, POST /live/whep, puis PATCH/DELETE /live/whep/<session>)
+	@whep {
+		path /live/whep /live/whep/*
+		method OPTIONS POST PATCH DELETE
+	}
 	handle @whep {
+		# Une offre SDP fait quelques Ko : on refuse les corps démesurés.
+		request_body {
+			max_size 64KB
+		}
 		reverse_proxy mediamtx:8889
 	}
 
@@ -24,6 +31,7 @@ stream.ondewave.fr {
 
 	header {
 		-Server
+		-Via
 		X-Content-Type-Options nosniff
 		Referrer-Policy no-referrer
 		Strict-Transport-Security "max-age=31536000"
