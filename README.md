@@ -47,8 +47,8 @@ PS4-Live-Share/
 │   ├── deployer.ps1            installe le serveur sur la VM depuis le PC (étapes 3 et 4)
 │   └── LISEZMOI.md             clé d'API à créer, installation, journal
 ├── emitter/                    émetteur PS4 (en cours) : H.264 → MPEG-TS → SRT chiffré
-│   ├── src/                    modules C11 (h264.c, tsmux.c)
-│   ├── tests/test_h264_ts.py   tests sur le PC contre des flux ffmpeg de référence
+│   ├── src/                    modules C11 (H.264, MPEG-TS, crypto, SRT, reconnexion)
+│   ├── tests/run_all.py        tous les tests sur le PC (vecteurs crypto, ffmpeg, MediaMTX)
 │   └── README.md
 ├── docs/
 │   ├── AUDIT-PS4.md            capture sur PS4 14.00, architecture de l'émetteur, points ouverts
@@ -70,7 +70,7 @@ PS4-Live-Share/
 | Site spectateur (`website/` : lecteur WHEP) | **En ligne** sur Cloudflare Pages (`ps4-live-share.pages.dev`, domaine `live.ondewave.fr`) ; la lecture attend le serveur |
 | DNS (`stream` et `live`, chez Cloudflare) | `live` **fait** (CNAME vers Pages) ; `stream` **à faire** dès que la VM existe (section 2.1) |
 | Vérification du déploiement (`tests/remote/`) | **Prêt**, testé contre le banc local ; à lancer après le déploiement (section 5.1) |
-| Émetteur vidéo sur la PS4 | **En cours** ([docs/AUDIT-PS4.md](docs/AUDIT-PS4.md)) : capture par PBS-Payload (encodeur matériel), notre `emitter/` fait MPEG-TS + SRT. Modules H.264 et MPEG-TS **testés sur PC uniquement** ; SRT, reconnexion et `.elf` à écrire ; rien n'a tourné sur la console |
+| Émetteur vidéo sur la PS4 | **En cours** ([docs/AUDIT-PS4.md](docs/AUDIT-PS4.md)) : capture par PBS-Payload (encodeur matériel), notre `emitter/` fait MPEG-TS + SRT chiffré + reconnexion. Chaîne **testée sur PC contre MediaMTX uniquement** ; restent le lien local avec PBS et le `.elf` ; rien n'a tourné sur la console |
 | Création automatique de la VM (`tools/oracle/`) | **Prête**, testée contre un faux serveur Oracle (7 scénarios) ; attend ta clé d'API Oracle |
 | Source de référence (`tests/local/simuler-source.ps1`) | **Prête** : mire ffmpeg conforme à la spec, reconnexion 1-2-4-8-10 s testée |
 

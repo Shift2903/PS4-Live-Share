@@ -120,11 +120,15 @@ Trois issues possibles, à trancher quand on aura mesuré sur la console :
 
 | Module | État |
 | --- | --- |
-| Analyse H.264 (`emitter/src/h264.c`) | écrit, **testé sur Windows** : SPS, types de tranches, unités d'accès, découpage réseau quelconque, reprise sur IDR, remise des SPS/PPS |
-| Multiplexeur MPEG-TS (`emitter/src/tsmux.c`) | écrit, **testé sur Windows** : 600 images identiques à l'original après décodage par ffmpeg |
-| Crypto (AES, Key Wrap, PBKDF2) | à écrire |
-| Client SRT chiffré | à écrire |
-| Reconnexion | à écrire |
+| Analyse H.264 (`emitter/src/h264.c`) | **testé sur Windows** : SPS, types de tranches, unités d'accès, découpage réseau quelconque, reprise sur IDR, remise des SPS/PPS |
+| Multiplexeur MPEG-TS (`emitter/src/tsmux.c`) | **testé sur Windows** : 600 images identiques à l'original après décodage par ffmpeg |
+| Crypto (`emitter/src/crypto.c`) | **testé sur Windows** : 18 vecteurs officiels |
+| Client SRT chiffré (`emitter/src/srt.c`) | **testé sur Windows contre MediaMTX 1.9.3** : AES-128 et AES-256 acceptés, fausse passphrase et faux mot de passe refusés, 3 % de pertes réparées, flux relu identique à la source |
+| Reconnexion (`emitter/src/emitter.c`) | **testée sur Windows** : serveur coupé 7 s, nouveaux essais à 1, 2, 4, 8 s, reprise sur IDR |
 | Client HTTP local vers PBS | à écrire |
-| Programme console + compilation `.elf` | à écrire (nécessite le SDK PS4 sous WSL ou Linux) |
+| Programme console + compilation `.elf` | à écrire (nécessite le SDK PS4 sous WSL ou Linux) ; la partie POSIX de `plat.c` (DNS, `arc4random_buf`, sockets) n'a jamais été compilée pour la console |
 | Essai sur la PS4 | pas commencé |
+
+Constat fait pendant les tests : MediaMTX ignore sans répondre une clé AES-256 si la
+poignée de main n'annonce pas la taille de clé dans son champ « chiffrement » (libsrt le
+fait). L'émetteur l'annonce toujours.

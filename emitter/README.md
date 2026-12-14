@@ -1,43 +1,58 @@
 # Émetteur PS4 (en cours)
 
 Programme qui tournera sur la PS4 : il lit le H.264 produit localement par PBS-Payload,
-le met en MPEG-TS et l'envoie en SRT chiffré au serveur. Architecture et raisons :
-[`docs/AUDIT-PS4.md`](../docs/AUDIT-PS4.md). Contrat du flux : [`docs/SPEC-SOURCE.md`](../docs/SPEC-SOURCE.md).
+le met en MPEG-TS et l'envoie en SRT chiffré au serveur, avec reconnexion automatique.
+Architecture et raisons : [`docs/AUDIT-PS4.md`](../docs/AUDIT-PS4.md). Contrat du flux :
+[`docs/SPEC-SOURCE.md`](../docs/SPEC-SOURCE.md).
 
-**État : seuls les modules H.264 et MPEG-TS existent, testés sur Windows. Rien n'a tourné
-sur la console.**
+**État : la chaîne H.264 → MPEG-TS → SRT chiffré → reconnexion est écrite et testée sur
+Windows, contre un vrai MediaMTX 1.9.3. Rien n'a encore tourné sur la console** (il reste le
+client HTTP vers PBS, le programme console et la compilation `.elf`).
 
 ## Contenu
 
 | Fichier | Rôle |
 | --- | --- |
-| `src/h264.c`, `src/h264.h` | Découpe Annex B, unités d'accès, lecture du SPS, type des tranches, SPS/PPS remis devant chaque IDR |
-| `src/tsmux.c`, `src/tsmux.h` | MPEG-TS : PAT/PMT devant chaque IDR, PES vidéo, PCR, paquets de 188 octets |
-| `tests/h264_to_ts.c` | Outil de test : fichier `.h264` vers `.ts` avec ces modules |
-| `tests/test_h264_ts.py` | Tests : génère des flux de référence avec ffmpeg et vérifie le TS produit |
+| `src/h264.c` | Découpe Annex B, unités d'accès, lecture du SPS, type des tranches, SPS/PPS remis devant chaque IDR |
+| `src/tsmux.c` | MPEG-TS : PAT/PMT devant chaque IDR, PES vidéo, PCR, paquets de 188 octets |
+| `src/crypto.c` | AES-128/192/256, AES-CTR façon SRT, Key Wrap (RFC 3394), SHA-1, HMAC, PBKDF2 |
+| `src/srt.c` | Appelant SRT v5 : poignée de main avec HSREQ, KMREQ et streamid, données chiffrées, ACKACK, retransmission sur NAK, keepalive, détection de coupure |
+| `src/emitter.c` | Chaîne complète : 7 paquets TS par paquet SRT, départ sur IDR, reconnexion 1-2-4-8-10 s |
+| `src/config.c` | Lecture des réglages `CLÉ=valeur` (secrets compris) depuis un fichier, jamais depuis le code |
+| `src/plat.c` | Sockets, horloge et hasard : Windows (tests) et POSIX/BSD (console, **non essayé**) |
+| `tests/` | Outils et scripts de test (voir plus bas) |
 
-Le code est du C11 sans dépendance ni allocation dynamique, pour se compiler tel quel avec
-le SDK de la console.
+C11 sans dépendance externe ni allocation dynamique dans la chaîne, pour compiler tel quel
+avec le SDK de la console.
+
+## Réglages (fichier, jamais dans le dépôt)
+
+```ini
+SERVER_HOST=stream.ondewave.fr
+SERVER_PORT=8890
+PUBLISH_PASS=<valeur de secrets.txt>
+SRT_PASSPHRASE=<valeur de secrets.txt>
+SRT_KEY_LEN=16        # facultatif : 16, 24 ou 32
+SRT_LATENCY_MS=200    # facultatif
+PBS_PORT=7520         # facultatif
+```
+
+Les journaux n'affichent jamais la passphrase ni le `streamid`.
 
 ## Lancer les tests (Windows)
 
-Prérequis : MSYS2 avec `gcc` (dans `C:\msys64\ucrt64\bin`), Python 3, `ffmpeg` et `ffprobe` dans le PATH.
+Prérequis : MSYS2 avec `gcc` (`C:\msys64\ucrt64\bin`), Python 3, `ffmpeg`/`ffprobe` dans le
+PATH, et pour le test SRT un `mediamtx.exe` 1.9.3.
 
 ```powershell
-python emitter\tests\test_h264_ts.py
+python emitter\tests\run_all.py C:\chemin\vers\mediamtx.exe
 ```
 
-Le script compile l'outil dans `emitter/build/host/` (ignoré par Git), génère les flux de
-référence (mêmes réglages x264 que `tests/local/simuler-source.ps1`) et vérifie :
+| Suite | Ce qui est vérifié |
+| --- | --- |
+| Crypto (`test_crypto.c`) | 18 vecteurs officiels : FIPS 197, SP 800-38A, RFC 3394, FIPS 180, RFC 2202, RFC 6070 |
+| H.264 + MPEG-TS (`test_h264_ts.py`) | structure TS, 1280×720, 60 i/s, IDR toutes les 60 images, sans B, SPS/PPS remis, découpage quelconque, départ en cours de route, **images identiques à l'original** |
+| SRT (`test_srt_mediamtx.py`) | contre MediaMTX configuré avec `cloud/mediamtx.template.yml` et des secrets aléatoires : publication AES-128 relue en RTSP identique à la source ; mauvaise passphrase et mauvais mot de passe refusés ; AES-256 ; 3 % de pertes réparées par retransmission ; serveur coupé 7 s puis reconnexion (délais 1, 2, 4, 8 s) |
 
-1. flux conforme : structure TS (synchro, continuité, CRC, PCR, PTS à 1500 tops), 1280×720,
-   60 i/s, IDR toutes les 60 images, aucune image B, une seule piste, décodage sans erreur,
-   **images identiques à l'original** (framemd5) ;
-2. même TS au bit près, quel que soit le découpage des données à l'entrée ;
-3. source qui n'envoie SPS/PPS qu'au début : ils sont remis devant chaque IDR, et une
-   lecture prise au 4e IDR se décode ;
-4. images B détectées ;
-5. flux pris en plein milieu : tout est écarté jusqu'au premier IDR ;
-6. SPS 1080p avec rognage et profil Baseline lu correctement.
-
-Le code de sortie est le nombre d'échecs.
+Tout ce qui est compilé ou généré va dans `emitter/build/` (ignoré par Git), secrets de test
+compris.
