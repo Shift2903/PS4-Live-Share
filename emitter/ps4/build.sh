@@ -7,13 +7,13 @@
 # appelle orbis-ld directement avec les arguments qu'orbis-clang lui passerait : sous
 # Windows, clang ne sait pas lancer ce script bash lui-même.
 #
-# Sortie : emitter/build/ps4/ps4-live-share.elf
+# Sortie : emitter/build/ps4/ps4-live-share.elf (ou $PS4_OUT/ps4-live-share.elf)
 set -euo pipefail
 SDK=${PS4_PAYLOAD_SDK:?indique le dossier du SDK dans PS4_PAYLOAD_SDK}
 export PS4_PAYLOAD_SDK=$SDK
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 EMITTER=$(dirname "$HERE")
-OUT=$EMITTER/build/ps4
+OUT=${PS4_OUT:-$EMITTER/build/ps4}          # dossier de sortie (facultatif)
 mkdir -p "$OUT/obj"
 
 CFLAGS=(-std=c11 -O2 -Wall -Wextra -Wpedantic -Wshadow -Werror)

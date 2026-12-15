@@ -8,6 +8,20 @@ joueuse (c'est sa console). Rien n'est installé sur la console : les payloads v
 mémoire, et **redémarrer la console efface tout**. Les seuls fichiers écrits sont dans
 `/data/ps4-live-share/` (réglages et journal) et se suppriment par FTP.
 
+## Fichiers du premier essai
+
+Ils sont rangés dans `emitter/build/ps4-test-kit/` (hors Git), avec leurs empreintes dans
+`SHA256SUMS.txt`. Tous sont compilés avec LLVM 18, la version utilisée par PBS.
+
+| Fichier | Rôle | Étape |
+| --- | --- | --- |
+| `1-hello_world.elf` | exemple du SDK : affiche une notification, rien d'autre | 2 |
+| `2-pbs-remote-stream.elf` | PBS-Payload compilé depuis ses sources, sans modification ; il a passé sa propre vérification | 3 |
+| `3-ps4-live-share.elf` | l'émetteur | 5 |
+
+Une sauvegarde de l'émetteur compilé avec LLVM 22 se trouve dans
+`emitter/build/ps4-llvm22-sauvegarde/`.
+
 ## 0. À relever sur la console (aucune action risquée)
 
 | Quoi | Où le lire |
@@ -33,11 +47,10 @@ le FTP (2121) et PBS (7520) sont là.
 
 ## 2. Valider le chargeur avec un programme inoffensif
 
-On envoie l'exemple `hello_world` du SDK, qui affiche seulement une notification. Il est à
-recompiler avec le SDK (`samples/hello_world`).
+On envoie l'exemple `hello_world` du SDK, qui affiche seulement une notification.
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File emitter\ps4\envoyer-elf.ps1 -Ip <ip> -Port 9021 -Elf hello_world.elf
+powershell -ExecutionPolicy Bypass -File emitter\ps4\envoyer-elf.ps1 -Ip <ip> -Port 9021 -Elf emitter\build\ps4-test-kit\1-hello_world.elf
 ```
 
 Succès : une notification apparaît sur l'écran. Si seul le port 9090 est ouvert, on vérifie
@@ -46,9 +59,9 @@ d'abord, sur la documentation du chargeur, qu'il accepte un `.elf`. S'il n'accep
 
 ## 3. PBS-Payload seul
 
-1. Compiler `pbs-remote-stream.elf` depuis les sources de PBS, sans les modifier (licence
-   GPL-3.0 respectée).
-2. L'envoyer au chargeur comme à l'étape 2.
+1. Envoyer `emitter\build\ps4-test-kit\2-pbs-remote-stream.elf` au chargeur, comme à
+   l'étape 2.
+2. Attendre la notification de PBS sur la console.
 3. Ouvrir `http://<ip>:7520/` depuis un téléphone ou le PC : la page de PBS doit s'afficher.
 4. Enregistrer 30 s de flux et le vérifier :
 
@@ -73,7 +86,7 @@ Attendu : 1280×720, 60 i/s, `has_b_frames=0`. Le débit réel est à noter (PBS
 ## 5. Émetteur à côté de PBS
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File emitter\ps4\envoyer-elf.ps1 -Ip <ip> -Port 9021 -Elf emitter\build\ps4\ps4-live-share.elf
+powershell -ExecutionPolicy Bypass -File emitter\ps4\envoyer-elf.ps1 -Ip <ip> -Port 9021 -Elf emitter\build\ps4-test-kit\3-ps4-live-share.elf
 ```
 
 | Vérification | Attendu |

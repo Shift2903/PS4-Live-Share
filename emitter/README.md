@@ -80,6 +80,11 @@ compris.
 PS4_PAYLOAD_SDK=<dossier> bash emitter/ps4/build.sh
 ```
 
+`PS4_OUT=<dossier>` change le dossier de sortie. Sous Windows, LLVM 18 (la version utilisée par
+PBS) s'obtient sans droits administrateur en extrayant l'installeur officiel
+`LLVM-18.1.8-win64.exe` avec 7-Zip. Il faut aussi un petit `llvm-config-18` qui donne son
+dossier `bin`.
+
 Sortie : `emitter/build/ps4/ps4-live-share.elf`, un ELF64 PIE qui ne dépend que de
 `libkernel_web.sprx`, `libSceLibcInternal.sprx` et `libSceNet.sprx`. **Il n'a pas encore
 tourné sur une console** : voir `ps4/PROTOCOLE-TEST.md`.

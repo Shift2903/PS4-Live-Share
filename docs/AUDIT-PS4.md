@@ -127,7 +127,7 @@ Trois issues possibles, à trancher quand on aura mesuré sur la console :
 | Reconnexion (`emitter/src/emitter.c`) | **testée sur Windows** : serveur coupé 7 s, nouveaux essais à 1, 2, 4, 8 s, reprise sur IDR |
 | Couche système pour la console (`emitter/src/plat.c`, branche `__ORBIS__`) | **compile pour la cible `x86_64-scie-ps4` avec les en-têtes du SDK** (clang 22, sans avertissement) ; jamais lié ni exécuté sur PS4 |
 | Lecteur PBS (`emitter/src/pbs.c`) et programme (`emitter/src/main.c`) | **testés sur Windows contre un faux PBS et MediaMTX** : coupure, 503, PBS absent ou figé, balayage des ports, image clé chaque seconde, arrêt propre, aussi sous UBSan |
-| Payload `.elf` (`emitter/ps4/build.sh`) | **compilé et lié** avec le SDK (LLVM 22 de MSYS2) : ELF64 PIE, dépend de `libkernel_web`, `libSceLibcInternal`, `libSceNet`, tous ses symboles résolus ; **jamais lancé sur PS4** |
+| Payload `.elf` (`emitter/ps4/build.sh`) | **compilé et lié** avec le SDK sous LLVM 18.1.8 (comme PBS) et LLVM 22 : mêmes 58 imports, mêmes symboles ; ELF64 PIE, dépend de `libkernel_web`, `libSceLibcInternal`, `libSceNet`, tous ses symboles résolus ; **jamais lancé sur PS4** |
 | Essai sur la PS4 | pas commencé |
 
 Constat fait pendant les tests : MediaMTX ignore sans répondre une clé AES-256 si la
