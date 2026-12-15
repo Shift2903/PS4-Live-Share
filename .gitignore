@@ -45,3 +45,6 @@ __pycache__/
 Thumbs.db
 desktop.ini
 .DS_Store
+
+# réglages réels de la console (secrets)
+emitter/ps4/config.ini

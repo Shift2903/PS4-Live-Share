@@ -56,7 +56,18 @@ static void on_ts(void *user, const uint8_t pkt[TS_PACKET]) {
 
 static void on_au(void *user, const h264_au *au) {
   emitter *e = user;
-  if (au->has_b) e->b_frames++;
+  if (au->has_b) {
+    e->b_frames++;
+    if (!e->warned_b) { e->warned_b = 1; logf_(e, "attention : la source contient des images B (interdites par la spec)"); }
+  }
+  if (au->idr && e->h264.info.valid &&
+      (e->h264.info.width != e->src_width || e->h264.info.height != e->src_height)) {
+    e->src_width = e->h264.info.width;
+    e->src_height = e->h264.info.height;
+    logf_(e, "source : %dx%d, profil %d, niveau %d.%d%s", e->src_width, e->src_height,
+          e->h264.info.profile_idc, e->h264.info.level_idc / 10, e->h264.info.level_idc % 10,
+          (e->src_width == 1280 && e->src_height == 720) ? "" : " (la spec demande 1280x720)");
+  }
   if (!e->connected || (e->wait_idr && !au->idr)) { e->frames_dropped++; return; }
   e->wait_idr = 0;
   /* Horodatage : la source sort du 60 i/s (SPEC §2). On cale chaque image sur la grille
@@ -127,6 +138,12 @@ int emitter_wants_keyframe(emitter *e) {
   int w = e->want_keyframe;
   e->want_keyframe = 0;
   return w;
+}
+
+void emitter_source_reset(emitter *e) {
+  h264_asm_reset(&e->h264);
+  e->wait_idr = 1;
+  e->want_keyframe = 1;
 }
 
 void emitter_stop(emitter *e) {

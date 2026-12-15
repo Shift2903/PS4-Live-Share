@@ -25,7 +25,8 @@ static void build_tables(void) {
   for (int i = 0; i < 256; ++i) {
     uint8_t s = sbox[i], s2 = xtime(s), s3 = (uint8_t)(s2 ^ s);
     uint32_t w = ((uint32_t)s2 << 24) | ((uint32_t)s << 16) | ((uint32_t)s << 8) | s3;
-    for (int r = 0; r < 4; ++r) te[r][i] = (w >> (8 * r)) | (w << (32 - 8 * r));
+    /* rotation à droite de 8*r bits ; r = 0 traité à part (décaler de 32 bits est indéfini en C) */
+    for (int r = 0; r < 4; ++r) te[r][i] = r ? (w >> (8 * r)) | (w << (32 - 8 * r)) : w;
   }
   tables_ready = 1;
 }

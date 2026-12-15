@@ -13,6 +13,7 @@
 typedef int socklen_t;
 #define CLOSESOCK closesocket
 #define SOCK_ERR WSAGetLastError()
+#define SOCK_FD(s) ((SOCKET)(s))
 #else
 #include <errno.h>
 #include <fcntl.h>
@@ -33,6 +34,7 @@ typedef int socklen_t;
 #endif
 #define CLOSESOCK close
 #define SOCK_ERR errno
+#define SOCK_FD(s) ((int)(s))
 #endif
 
 int plat_init(void) {
@@ -163,7 +165,7 @@ plat_sock plat_tcp_connect(const char *host, uint16_t port, int timeout_ms, char
   connect(s, (struct sockaddr *)&a, sizeof a);
   fd_set w;
   FD_ZERO(&w);
-  FD_SET(s, &w);
+  FD_SET(SOCK_FD(s), &w);
   struct timeval tv = {timeout_ms / 1000, (timeout_ms % 1000) * 1000};
   int soerr = 0;
   socklen_t sl = sizeof soerr;
@@ -196,7 +198,7 @@ int plat_send(plat_sock s, const void *buf, size_t len) {
 static int wait_readable(plat_sock s, int timeout_ms) {
   fd_set r;
   FD_ZERO(&r);
-  FD_SET(s, &r);
+  FD_SET(SOCK_FD(s), &r);
   struct timeval tv = {timeout_ms / 1000, (timeout_ms % 1000) * 1000};
   return select((int)s + 1, &r, NULL, NULL, &tv);
 }

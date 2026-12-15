@@ -4,7 +4,8 @@
   2. crypto différentielle : 5 700 cas aléatoires comparés à OpenSSL/hashlib ;
   3. H.264 + MPEG-TS : flux ffmpeg de référence (crée aussi le flux utilisé ensuite) ;
   4. compilation pour la PS4 (cible x86_64-scie-ps4, en-têtes du SDK) si PS4_SDK_SRC est donné ;
-  5. SRT de bout en bout contre MediaMTX, puis comparaison avec ffmpeg/libsrt
+  5. SRT de bout en bout contre MediaMTX, comparaison avec ffmpeg/libsrt, puis programme
+     complet (faux PBS -> émetteur -> MediaMTX)
      (si le chemin de mediamtx.exe est donné). Le test long (74 min) se lance à part :
      test_srt_long.py.
 Usage : python run_all.py [chemin\\mediamtx.exe]   (ou variable MEDIAMTX)
@@ -51,6 +52,7 @@ def main():
     if mtx:
         results.append(run("SRT contre MediaMTX", [sys.executable, str(HERE / "test_srt_mediamtx.py"), mtx]))
         results.append(run("Interopérabilité avec ffmpeg/libsrt", [sys.executable, str(HERE / "test_srt_interop.py"), mtx]))
+        results.append(run("Programme complet avec faux PBS", [sys.executable, str(HERE / "test_pbs_e2e.py"), mtx]))
     else:
         print("\n(SRT contre MediaMTX non lancé : donne le chemin de mediamtx.exe)")
     failed = results.count(False)

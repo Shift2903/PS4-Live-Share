@@ -18,6 +18,12 @@ client HTTP vers PBS, le programme console et la compilation `.elf`).
 | `src/crypto.c` | AES-128/192/256, AES-CTR façon SRT, Key Wrap (RFC 3394), SHA-1, HMAC, PBKDF2 |
 | `src/srt.c` | Appelant SRT v5 : poignée de main avec HSREQ, KMREQ et streamid, données chiffrées, ACKACK, retransmission sur NAK, keepalive, détection de coupure |
 | `src/emitter.c` | Chaîne complète : 7 paquets TS par paquet SRT, départ sur IDR, reconnexion 1-2-4-8-10 s |
+| `src/pbs.c` | Lecteur du flux local de PBS-Payload : `GET /video.h264`, `POST /video/keyframe`, balayage des ports 7520-7529, nouvel essai sur coupure, 503 ou blocage |
+| `src/main.c` | Programme de l'émetteur : PBS → MPEG-TS → SRT, image clé chaque seconde, arrêt propre par fichier d'arrêt |
+| `ps4/build.sh` | Compilation du payload `.elf` avec le SDK `ps4-payload-dev/sdk` (Linux, WSL ou MSYS2) |
+| `ps4/PROTOCOLE-TEST.md` | Premier essai sur la console, étape par étape et réversible |
+| `ps4/sonder-ps4.ps1`, `ps4/envoyer-elf.ps1` | Sonde des ports de la console (lecture seule) ; envoi d'un `.elf` au chargeur |
+| `ps4/config.example.ini` | Modèle de réglages pour la console, sans secret |
 | `src/config.c` | Lecture des réglages `CLÉ=valeur` (secrets compris) depuis un fichier, jamais depuis le code |
 | `src/plat.c` | Sockets, horloge et hasard : Windows (tests) et POSIX/BSD/Orbis (console : **compile pour la cible PS4, jamais exécuté**) |
 | `tests/` | Outils et scripts de test (voir plus bas) |
@@ -56,7 +62,25 @@ python emitter\tests\run_all.py C:\chemin\vers\mediamtx.exe
 | Cible PS4 (dans `run_all.py`) | si `PS4_SDK_SRC` pointe vers les sources du SDK `ps4-payload-dev/sdk` et que `clang` est installé dans MSYS2 : compilation de `src/` pour `x86_64-scie-ps4`, sans avertissement |
 | SRT (`test_srt_mediamtx.py`) | contre MediaMTX configuré avec `cloud/mediamtx.template.yml` et des secrets aléatoires : publication AES-128 relue en RTSP identique à la source ; mauvaise passphrase et mauvais mot de passe refusés ; AES-256 ; 3 % de pertes réparées par retransmission ; serveur coupé 7 s puis reconnexion (délais 1, 2, 4, 8 s) ; débordement des numéros de séquence |
 | Interopérabilité (`test_srt_interop.py`) | ffmpeg/libsrt et notre émetteur face au même MediaMTX, paquets capturés et déchiffrés par un analyseur Python indépendant : poignée de main, en-têtes, refus, pertes, coupure |
+| Programme complet (`test_pbs_e2e.py`, faux PBS `fake_pbs.py`) | flux relu identique à la source, image clé ~1/s, PBS sur un autre port, coupure de PBS, 503, PBS absent puis lancé, PBS figé, serveur SRT redémarré, arrêt propre, réponses invalides, réglages invalides, aucun secret dans les journaux ; passe aussi compilé avec UBSan (`PLS_EXE=…`) |
 | Longue durée (`test_srt_long.py`, à part, 74 min) | une seule connexion sur 74 min, débordement de l'horodatage SRT (71,6 min) relu sans erreur |
 
 Tout ce qui est compilé ou généré va dans `emitter/build/` (ignoré par Git), secrets de test
 compris.
+
+## Compiler le payload pour la console
+
+1. Compiler et installer le SDK [`ps4-payload-dev/sdk`](https://github.com/ps4-payload-dev/sdk)
+   (`make` puis `make DESTDIR=<dossier> install`). Il demande LLVM (clang, lld, llvm-config) et `make`.
+   Sous Windows, MSYS2 suffit (paquets `mingw-w64-ucrt-x86_64-clang`, `-lld`, `-llvm`, `make`) ;
+   les liens symboliques de l'installation y deviennent des copies, sans conséquence.
+2. Dans le bash de Linux, de WSL ou de MSYS2 :
+
+```bash
+PS4_PAYLOAD_SDK=<dossier> bash emitter/ps4/build.sh
+```
+
+Sortie : `emitter/build/ps4/ps4-live-share.elf`, un ELF64 PIE qui ne dépend que de
+`libkernel_web.sprx`, `libSceLibcInternal.sprx` et `libSceNet.sprx`. **Il n'a pas encore
+tourné sur une console** : voir `ps4/PROTOCOLE-TEST.md`.
+

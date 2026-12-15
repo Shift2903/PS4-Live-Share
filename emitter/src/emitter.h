@@ -28,6 +28,8 @@ typedef struct {
   uint64_t pts_base_us, last_slot;   /* PTS = 90000 + last_slot * 1500 */
   uint64_t frames_sent, frames_dropped, idrs_sent, connects, disconnects, b_frames;
   int last_error;
+  int src_width, src_height;          /* dernière définition annoncée par le SPS */
+  int warned_b;
   emitter_log_fn log;
   void *log_user;
 } emitter;
@@ -38,4 +40,7 @@ void emitter_push(emitter *e, const uint8_t *data, size_t len);
 /* À appeler souvent (au moins toutes les 50 ms) : ACK/NAK, keepalive, reconnexion. */
 void emitter_tick(emitter *e, int wait_ms);
 int emitter_wants_keyframe(emitter *e);   /* vrai une fois par demande */
+/* La source a été coupée (PBS fermé ou relancé) : oublier l'image en cours, repartir sur
+ * le prochain IDR et demander une image clé. */
+void emitter_source_reset(emitter *e);
 void emitter_stop(emitter *e);
