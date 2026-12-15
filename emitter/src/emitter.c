@@ -59,19 +59,23 @@ static void on_au(void *user, const h264_au *au) {
   if (au->has_b) e->b_frames++;
   if (!e->connected || (e->wait_idr && !au->idr)) { e->frames_dropped++; return; }
   e->wait_idr = 0;
-  /* Horodatage : horloge réelle d'arrivée (90 kHz), qui ne recule jamais. */
+  /* Horodatage : la source sort du 60 i/s (SPEC §2). On cale chaque image sur la grille
+   * de 1500 tops à 90 kHz la plus proche de l'heure d'arrivée, et on avance toujours
+   * d'au moins une image : PTS (= DTS, sans images B) strictement croissante même si deux
+   * images arrivent collées (rafale réseau), et sans dérive par rapport à l'horloge. */
   uint64_t now = plat_now_us();
   if (!e->pts_base_us) e->pts_base_us = now;
-  if (now <= e->last_frame_us) now = e->last_frame_us + 1;
-  e->last_frame_us = now;
-  uint64_t pts = 90000u + (now - e->pts_base_us) * 9u / 100u;
+  uint64_t slot = ((now - e->pts_base_us) * 60u + 500000u) / 1000000u;
+  if (e->frames_sent && slot <= e->last_slot) slot = e->last_slot + 1;
+  e->last_slot = slot;
+  uint64_t pts = 90000u + slot * 1500u;
   ts_mux_write_au(&e->mux, au->data, au->len, pts, au->idr);
   flush_group(e);          /* fin d'image : on n'attend pas l'image suivante */
   e->frames_sent++;
   if (au->idr) e->idrs_sent++;
 }
 
-void emitter_init(emitter *e, const emitter_config *cfg, emitter_log_fn log, void *user) {
+int emitter_init(emitter *e, const emitter_config *cfg, emitter_log_fn log, void *user) {
   memset(e, 0, sizeof *e);
   e->cfg = *cfg;
   e->log = log;
@@ -80,6 +84,11 @@ void emitter_init(emitter *e, const emitter_config *cfg, emitter_log_fn log, voi
   h264_asm_init(&e->h264, on_au, e);
   ts_mux_init(&e->mux, on_ts, e);
   e->next_try_us = 0;   /* premier essai tout de suite */
+  if (crypto_selftest()) {
+    logf_(e, "auto-test du chiffrement en échec : émission refusée");
+    return -1;
+  }
+  return 0;
 }
 
 void emitter_push(emitter *e, const uint8_t *data, size_t len) { h264_asm_push(&e->h264, data, len); }

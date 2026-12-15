@@ -2,6 +2,7 @@
 #include "srt.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 enum {
@@ -31,6 +32,7 @@ const char *srt_status_text(int s) {
     case SRT_ERR_BADSECRET: return "passphrase refusée";
     case SRT_ERR_PEER_CLOSED: return "session fermée par le serveur";
     case SRT_ERR_CONFIG: return "réglages invalides";
+    case SRT_ERR_REKEY: return "clé usée : nouvelle session pour une nouvelle clé";
     default: return "erreur inconnue";
   }
 }
@@ -51,7 +53,7 @@ static int send_ctl(srt_conn *c, int type, uint32_t info, const uint8_t *body, s
 
 /* ---------------------------------------------------------------- poignée de main */
 typedef struct {
-  uint8_t buf[512];
+  uint8_t buf[1024];   /* en-têtes 64 + HSREQ 16 + streamid 4+512 + KM 4+72 = 672 au plus */
   size_t len;
 } hs_packet;
 
@@ -81,15 +83,20 @@ static void hs_header(srt_conn *c, hs_packet *h, uint32_t version, uint16_t enc,
   h->len = SRT_HDR + 48;
 }
 
-static void hs_ext(hs_packet *h, uint16_t type, const uint8_t *data, size_t words) {
+static int hs_ext(hs_packet *h, uint16_t type, const uint8_t *data, size_t words) {
+  if (h->len + 4 + words * 4 > sizeof h->buf) return -1;
   uint8_t *p = h->buf + h->len;
   put32(p, ((uint32_t)type << 16) | (uint32_t)words);
   memcpy(p + 4, data, words * 4);
   h->len += 4 + words * 4;
+  return 0;
 }
 
+/* Attend une réponse de poignée de main du type attendu. Pendant la conclusion, une
+ * réponse d'induction en double (paquet retardé ou renvoyé) est ignorée ; un code de
+ * refus (≥ 1000) est rendu tel quel. */
 static int wait_handshake(srt_conn *c, hs_packet *out, int timeout_ms, int resend_ms,
-                          const hs_packet *req) {
+                          const hs_packet *req, int32_t expect) {
   uint64_t deadline = plat_now_us() + (uint64_t)timeout_ms * 1000u;
   uint64_t next_send = 0;
   while (plat_now_us() < deadline) {
@@ -97,11 +104,14 @@ static int wait_handshake(srt_conn *c, hs_packet *out, int timeout_ms, int resen
       if (plat_send(c->sock, req->buf, req->len) < 0) return SRT_ERR_NETWORK;
       next_send = plat_now_us() + (uint64_t)resend_ms * 1000u;
     }
-    int n = plat_recv(c->sock, out->buf, sizeof out->buf, 50);
+    int n = plat_recv_dgram(c->sock, out->buf, sizeof out->buf, 50);
     if (n < 0) return SRT_ERR_NETWORK;
     if (n >= SRT_HDR + 48 && (out->buf[0] & 0x80) && (get32(out->buf) & 0x7fff0000u) == 0) {
-      out->len = (size_t)n;
-      return SRT_OK;
+      int32_t type = (int32_t)get32(out->buf + SRT_HDR + 20);
+      if (type == expect || type >= 1000) {
+        out->len = (size_t)n;
+        return SRT_OK;
+      }
     }
   }
   return SRT_ERR_NETWORK;
@@ -115,22 +125,37 @@ int srt_connect(srt_conn *c, const srt_config *cfg, char *err, size_t errlen) {
   if (plen < 10 || plen > 79) { snprintf(err, errlen, "passphrase absente ou hors de 10 à 79 caractères"); return SRT_ERR_CONFIG; }
   if (cfg->key_len != 16 && cfg->key_len != 24 && cfg->key_len != 32) { snprintf(err, errlen, "longueur de clé invalide"); return SRT_ERR_CONFIG; }
   if (sid_len == 0 || sid_len > 512) { snprintf(err, errlen, "streamid absent ou trop long"); return SRT_ERR_CONFIG; }
+  uint8_t passkey[32], sek[32], wrapped[40], km[16 + 16 + 40], sid[516];
+  hs_packet req, resp;
+  aes_ctx kek;
+  int rc;
 
   c->sock = plat_udp_connect(cfg->host, cfg->port, &c->peer_ip, err, errlen);
   if (c->sock == PLAT_BAD_SOCK) return SRT_ERR_NETWORK;
   c->start_us = plat_now_us();
+  /* L'horodatage part de 0 à la création de la connexion, comme libsrt : MediaMTX (gosrt)
+   * prend celui de la poignée de main comme base de temps. Il déborde après 71,6 min ;
+   * le récepteur gère ce passage (vérifié : tests/test_srt_long.py). */
   c->latency_ms = cfg->latency_ms;
   uint8_t rnd[8];
-  if (plat_random(rnd, sizeof rnd)) { snprintf(err, errlen, "pas de source de hasard"); return SRT_ERR_CONFIG; }
+  if (plat_random(rnd, sizeof rnd)) {
+    snprintf(err, errlen, "pas de source de hasard");
+    plat_close(c->sock);
+    c->sock = PLAT_BAD_SOCK;
+    return SRT_ERR_CONFIG;
+  }
   c->my_id = get32(rnd) & 0x3fffffffu;
   if (!c->my_id) c->my_id = 1;
   c->next_seq = get32(rnd + 4) & 0x7fffffffu;
+#ifdef SRT_TEST_HOOKS
+  /* Tests seulement : faire passer le numéro de paquet par 2^31 - 1 puis 0. */
+  if (getenv("SRT_TEST_FIRST_SEQ")) c->next_seq = (uint32_t)strtoul(getenv("SRT_TEST_FIRST_SEQ"), NULL, 10) & 0x7fffffffu;
+#endif
   c->msgno = 1;
 
   /* 1. Induction */
-  hs_packet req, resp;
   hs_header(c, &req, 4, 0, 2, HS_INDUCTION, 0);
-  int rc = wait_handshake(c, &resp, cfg->timeout_ms, 250, &req);
+  rc = wait_handshake(c, &resp, cfg->timeout_ms, 250, &req, HS_INDUCTION);
   if (rc) { snprintf(err, errlen, "aucune réponse SRT de %s:%u", cfg->host, cfg->port); goto fail; }
   const uint8_t *r = resp.buf + SRT_HDR;
   if (get32(r) != 5 || (get32(r + 4) & 0xffff) != HS_MAGIC || (int32_t)get32(r + 20) != HS_INDUCTION) {
@@ -141,12 +166,14 @@ int srt_connect(srt_conn *c, const srt_config *cfg, char *err, size_t errlen) {
   uint32_t cookie = get32(r + 28);
 
   /* 2. Conclusion avec HSREQ, KMREQ et streamid */
-  uint8_t passkey[32], sek[32], wrapped[40], km[16 + 16 + 40];
   if (plat_random(c->salt, 16) || plat_random(sek, (size_t)cfg->key_len)) {
     snprintf(err, errlen, "pas de source de hasard"); rc = SRT_ERR_CONFIG; goto fail;
   }
-  pbkdf2_hmac_sha1((const uint8_t *)cfg->passphrase, plen, c->salt + 8, 8, 2048, passkey, (size_t)cfg->key_len);
-  aes_ctx kek;
+  /* Comme libsrt : PBKDF2 sur les 8 derniers octets du sel, 2048 tours */
+  if (pbkdf2_hmac_sha1((const uint8_t *)cfg->passphrase, plen, c->salt + 8, 8, 2048, passkey,
+                       (size_t)cfg->key_len)) {
+    snprintf(err, errlen, "dérivation de clé impossible"); rc = SRT_ERR_CONFIG; goto fail;
+  }
   aes_init(&kek, passkey, (size_t)cfg->key_len);
   aes_key_wrap(&kek, sek, (size_t)cfg->key_len, wrapped);
   aes_init(&c->sek, sek, (size_t)cfg->key_len);
@@ -172,7 +199,7 @@ int srt_connect(srt_conn *c, const srt_config *cfg, char *err, size_t errlen) {
   put32(hsreq + 8, ((uint32_t)cfg->latency_ms << 16) | (uint32_t)cfg->latency_ms);
 
   /* streamid : complété par des zéros, octets inversés dans chaque mot de 32 bits */
-  uint8_t sid[516] = {0};
+  memset(sid, 0, sizeof sid);
   size_t sid_words = (sid_len + 3) / 4;
   for (size_t i = 0; i < sid_len; ++i) sid[(i & ~(size_t)3) + 3 - (i & 3)] = (uint8_t)cfg->streamid[i];
 
@@ -180,12 +207,14 @@ int srt_connect(srt_conn *c, const srt_config *cfg, char *err, size_t errlen) {
    * MediaMTX suppose AES-128 et ignore en silence une clé plus longue (relevé en test). */
   hs_header(c, &req, 5, (uint16_t)(cfg->key_len / 8), HS_EXT_HSREQ | HS_EXT_KMREQ | HS_EXT_CONFIG,
             HS_CONCLUSION, cookie);
-  hs_ext(&req, EXT_HSREQ, hsreq, 3);
-  hs_ext(&req, EXT_SID, sid, sid_words);
-  hs_ext(&req, EXT_KMREQ, km, km_len / 4);
-  crypto_wipe(sid, sizeof sid);
+  if (hs_ext(&req, EXT_HSREQ, hsreq, 3) || hs_ext(&req, EXT_SID, sid, sid_words) ||
+      hs_ext(&req, EXT_KMREQ, km, km_len / 4)) {
+    snprintf(err, errlen, "poignée de main trop grande");
+    rc = SRT_ERR_CONFIG;
+    goto fail;
+  }
 
-  rc = wait_handshake(c, &resp, cfg->timeout_ms, 250, &req);
+  rc = wait_handshake(c, &resp, cfg->timeout_ms, 250, &req, HS_CONCLUSION);
   crypto_wipe(req.buf, sizeof req.buf);
   if (rc) { snprintf(err, errlen, "pas de réponse à la conclusion SRT"); goto fail; }
   r = resp.buf + SRT_HDR;
@@ -214,17 +243,25 @@ int srt_connect(srt_conn *c, const srt_config *cfg, char *err, size_t errlen) {
     }
     i += 4 + words * 4;
   }
-  crypto_wipe(km, sizeof km);
-  crypto_wipe(wrapped, sizeof wrapped);
   if (!km_ok) { snprintf(err, errlen, "le serveur n'a pas confirmé le chiffrement"); rc = SRT_ERR_BADSECRET; goto fail; }
   c->connected = 1;
   c->last_rx_us = c->last_tx_us = plat_now_us();
-  return SRT_OK;
+  rc = SRT_OK;
+  goto wipe;
 
 fail:
   crypto_wipe(&c->sek, sizeof c->sek);
   plat_close(c->sock);
   c->sock = PLAT_BAD_SOCK;
+wipe:
+  /* Rien de la poignée de main ne reste en mémoire (clés, streamid, KM). */
+  crypto_wipe(passkey, sizeof passkey);
+  crypto_wipe(sek, sizeof sek);
+  crypto_wipe(wrapped, sizeof wrapped);
+  crypto_wipe(km, sizeof km);
+  crypto_wipe(sid, sizeof sid);
+  crypto_wipe(&kek, sizeof kek);
+  crypto_wipe(req.buf, sizeof req.buf);
   return rc;
 }
 
@@ -232,7 +269,7 @@ fail:
 int srt_send(srt_conn *c, const uint8_t *payload, size_t len) {
   if (!c->connected) return SRT_ERR_NETWORK;
   if (len == 0 || len > SRT_MAX_PAYLOAD) return SRT_ERR_CONFIG;
-  if (c->sent >= SRT_MAX_PACKETS_PER_KEY) return SRT_ERR_PEER_CLOSED;   /* reconnexion = nouvelle clé */
+  if (c->sent >= SRT_MAX_PACKETS_PER_KEY) return SRT_ERR_REKEY;   /* reconnexion = nouvelle clé */
   uint32_t seq = c->next_seq;
   c->next_seq = (c->next_seq + 1) & 0x7fffffffu;
   srt_slot *s = &c->slots[seq % SRT_REXMIT_SLOTS];
@@ -257,7 +294,9 @@ int srt_send(srt_conn *c, const uint8_t *payload, size_t len) {
   c->last_tx_us = s->sent_us;
   c->sent++;
   c->bytes += len;
-  return plat_send(c->sock, p, s->len) < 0 ? SRT_ERR_NETWORK : SRT_OK;
+  int n = plat_send(c->sock, p, s->len);
+  if (n == 0) c->send_full++;           /* tampon plein : le serveur le réclamera par NAK */
+  return n < 0 ? SRT_ERR_NETWORK : SRT_OK;
 }
 
 static void retransmit(srt_conn *c, uint32_t seq) {
@@ -277,7 +316,7 @@ int srt_poll(srt_conn *c, int wait_ms) {
   uint8_t p[1500];
   int first = 1;
   for (;;) {
-    int n = plat_recv(c->sock, p, sizeof p, first ? wait_ms : 0);
+    int n = plat_recv_dgram(c->sock, p, sizeof p, first ? wait_ms : 0);
     first = 0;
     if (n < 0) return SRT_ERR_NETWORK;
     if (n == 0) break;

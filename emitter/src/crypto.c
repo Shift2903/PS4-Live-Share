@@ -188,10 +188,10 @@ void hmac_sha1(const uint8_t *key, size_t key_len, const uint8_t *msg, size_t ms
   crypto_wipe(k, sizeof k); crypto_wipe(pad, sizeof pad); crypto_wipe(inner, sizeof inner);
 }
 
-void pbkdf2_hmac_sha1(const uint8_t *pass, size_t pass_len, const uint8_t *salt, size_t salt_len,
-                      unsigned iterations, uint8_t *out, size_t out_len) {
+int pbkdf2_hmac_sha1(const uint8_t *pass, size_t pass_len, const uint8_t *salt, size_t salt_len,
+                     unsigned iterations, uint8_t *out, size_t out_len) {
   uint8_t msg[64 + 4], u[20], t[20];
-  if (salt_len > 64) return;
+  if (salt_len > 64 || iterations == 0) return -1;
   memcpy(msg, salt, salt_len);
   for (uint32_t block = 1; out_len; ++block) {
     store32(msg + salt_len, block);
@@ -206,6 +206,37 @@ void pbkdf2_hmac_sha1(const uint8_t *pass, size_t pass_len, const uint8_t *salt,
     out += n; out_len -= n;
   }
   crypto_wipe(u, sizeof u); crypto_wipe(t, sizeof t);
+  return 0;
+}
+
+static int hexeq(const uint8_t *p, const char *hex) {
+  for (size_t i = 0; hex[2 * i]; ++i) {
+    unsigned hi = (unsigned)(hex[2 * i] <= '9' ? hex[2 * i] - '0' : hex[2 * i] - 'a' + 10);
+    unsigned lo = (unsigned)(hex[2 * i + 1] <= '9' ? hex[2 * i + 1] - '0' : hex[2 * i + 1] - 'a' + 10);
+    if (p[i] != (uint8_t)(hi << 4 | lo)) return 0;
+  }
+  return 1;
+}
+
+int crypto_selftest(void) {
+  /* Un vecteur officiel par primitive : refuse d'émettre si le code a été mal compilé
+   * pour la console (ordre des octets, optimisations…). */
+  static const uint8_t k[32] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,
+                                16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31};
+  static const uint8_t pt[16] = {0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77,
+                                 0x88, 0x99, 0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff};
+  aes_ctx c;
+  uint8_t o[24];
+  int ok = 1;
+  aes_init(&c, k, 16); aes_encrypt_block(&c, pt, o);
+  ok &= hexeq(o, "69c4e0d86a7b0430d8cdb78070b4c55a");
+  aes_init(&c, k, 32); aes_encrypt_block(&c, pt, o);
+  ok &= hexeq(o, "8ea2b7ca516745bfeafc49904b496089");
+  aes_init(&c, k, 16); aes_key_wrap(&c, pt, 16, o);
+  ok &= hexeq(o, "1fa68b0a8112b447aef34bd8fb5a7b829d3e862371d2cfe5");
+  ok &= pbkdf2_hmac_sha1((const uint8_t *)"password", 8, (const uint8_t *)"salt", 4, 2, o, 20) == 0;
+  ok &= hexeq(o, "ea6c014dc72d6f8ccd1ed92ace1d41f0d8de8957");
+  return ok ? 0 : -1;
 }
 
 void crypto_wipe(void *p, size_t n) {

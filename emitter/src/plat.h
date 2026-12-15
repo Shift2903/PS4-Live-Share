@@ -19,7 +19,10 @@ typedef intptr_t plat_sock;
 plat_sock plat_udp_connect(const char *host, uint16_t port, uint32_t *ipv4_out, char *err, size_t errlen);
 /* TCP bloquant avec délai (lecture du flux local de PBS). */
 plat_sock plat_tcp_connect(const char *host, uint16_t port, int timeout_ms, char *err, size_t errlen);
-int plat_send(plat_sock s, const void *buf, size_t len);              /* -1 si erreur */
-/* Attend au plus timeout_ms ; renvoie la taille lue, 0 si rien, -1 si erreur/fermeture. */
+/* Taille envoyée ; 0 si le tampon d'envoi est plein (rien n'est parti) ; -1 si erreur. */
+int plat_send(plat_sock s, const void *buf, size_t len);
+/* TCP : attend au plus timeout_ms ; taille lue, 0 si rien, -1 si erreur ou fermeture. */
 int plat_recv(plat_sock s, void *buf, size_t len, int timeout_ms);
+/* UDP : taille lue, 0 si rien (ou datagramme vide), -1 si erreur réseau. */
+int plat_recv_dgram(plat_sock s, void *buf, size_t len, int timeout_ms);
 void plat_close(plat_sock s);

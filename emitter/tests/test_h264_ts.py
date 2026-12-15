@@ -99,7 +99,8 @@ def crc32_mpeg(data: bytes) -> int:
 
 def parse_ts(path: Path) -> dict:
     data = path.read_bytes()
-    res = {"size_ok": len(data) % 188 == 0, "sync_ok": True, "cc_errors": 0, "pids": set(),
+    res = {"size_ok": len(data) % 188 == 0, "sync_ok": True, "cc_errors": 0, "pids": set(), "pat_pts": [],
+           "pcr": [], "pes_flags_bad": 0,
            "pat": 0, "pmt": 0, "crc_bad": 0, "pes": 0, "pcr_missing": 0, "pts": [], "pcr_after_pts": 0,
            "rai": 0, "stream_types": set()}
     cc: dict[int, int] = {}
@@ -136,6 +137,7 @@ def parse_ts(path: Path) -> dict:
                 res["crc_bad"] += 1
             if pid == 0:
                 res["pat"] += 1
+                res["pat_pts"].append(len(res["pts"]))   # nombre d'images vues à ce moment
             else:
                 res["pmt"] += 1
                 i = 12 + (((sec[10] & 0x0F) << 8) | sec[11])
@@ -146,6 +148,12 @@ def parse_ts(path: Path) -> dict:
             res["pes"] += 1
             if pcr is None:
                 res["pcr_missing"] += 1
+            else:
+                res["pcr"].append(pcr)
+            # PES vidéo : longueur 0 (permise pour la vidéo), '10', alignement, PTS seule (pas de B)
+            if payload[:4] == b"\x00\x00\x01\xe0" and (payload[4:6] != b"\0\0" or payload[6] & 0xC0 != 0x80
+                                                         or payload[7] & 0xC0 != 0x80):
+                res["pes_flags_bad"] += 1
             if payload[:4] == b"\x00\x00\x01\xe0" and payload[7] & 0x80:
                 t = payload[9:14]
                 pts = ((t[0] >> 1) & 7) << 30 | t[1] << 22 | (t[2] >> 1) << 15 | t[3] << 7 | t[4] >> 1
@@ -206,7 +214,7 @@ def convert(exe: Path, src: Path, name: str, seed: int = 1) -> tuple[dict, Path]
 def common_ts_checks(ts: dict, stats: dict, n_frames: int) -> None:
     check(ts["size_ok"] and ts["sync_ok"], "paquets de 188 octets, octet de synchro 0x47 partout")
     check(ts["cc_errors"] == 0, f"compteurs de continuité sans saut ({ts['cc_errors']} erreur)")
-    check(ts["crc_bad"] == 0 and ts["pat"] >= 1 and ts["pmt"] >= 1, f"PAT/PMT présentes ({ts['pat']}), CRC valides")
+    check(ts["crc_bad"] == 0 and ts["pat"] >= 1 and ts["pmt"] == ts["pat"], f"PAT/PMT présentes ({ts['pat']} de chaque), CRC valides")
     check(ts["stream_types"] == {(0x1B, 0x100)}, "une seule piste : H.264 (type 0x1B) sur le PID 0x100")
     check(ts["pids"] <= {0, 0x1000, 0x100}, "aucun autre PID (pas d'audio)")
     check(ts["pes"] == n_frames and ts["pcr_missing"] == 0, f"une PES par image ({ts['pes']}), PCR dans chacune")
@@ -215,6 +223,12 @@ def common_ts_checks(ts: dict, stats: dict, n_frames: int) -> None:
     check(ts["pcr_after_pts"] == 0, "PCR toujours avant la PTS")
     check(ts["rai"] == stats["idrs"], f"indicateur d'accès aléatoire sur chaque IDR ({ts['rai']})")
     check(stats["oversize"] == 0, "aucune image tronquée")
+    check(ts["pes_flags_bad"] == 0, "en-têtes PES : longueur 0, PTS seule (DTS = PTS, sans images B)")
+    gaps = [b - a for a, b in zip(ts["pat_pts"], ts["pat_pts"][1:])]
+    check(bool(gaps) and max(gaps) <= 6, f"PAT/PMT au moins toutes les 6 images (100 ms) : écart max {max(gaps) if gaps else '?'} images")
+    pcr_d = [b - a for a, b in zip(ts["pcr"], ts["pcr"][1:])]
+    check(bool(pcr_d) and min(pcr_d) > 0 and max(pcr_d) <= 40 * 90,
+          f"PCR croissante, écart max {max(pcr_d) / 90 if pcr_d else 0:.1f} ms (TR 101 290 : ≤ 40 ms)")
 
 
 def main() -> int:
@@ -253,7 +267,7 @@ def main() -> int:
     check(stats["params_added"] == 9, f"SPS/PPS remis devant les 9 IDR suivants ({stats['params_added']})")
     # Lire le TS à partir du 4e IDR seulement (comme un spectateur qui arrive en cours) :
     data = out.read_bytes()
-    third_idr = [i for i in range(0, len(data), 188) if data[i + 3] & 0x20 and data[i + 5] & 0x40][3]
+    third_idr = [i for i in range(0, len(data), 188) if data[i + 3] & 0x20 and data[i + 4] > 0 and data[i + 5] & 0x40][3]
     tail = BUILD / "no_repeat_tail.ts"
     tail.write_bytes(data[third_idr - 2 * 188:])        # PAT + PMT + IDR
     check(decode_errors(tail) == "" and len(framemd5(tail)) == 600 - 180,

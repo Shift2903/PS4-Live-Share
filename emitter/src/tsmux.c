@@ -84,7 +84,14 @@ static void put_ts(uint8_t *p, uint8_t prefix, uint64_t t) {
 }
 
 void ts_mux_write_au(ts_mux *m, const uint8_t *au, size_t len, uint64_t pts90k, int idr) {
-  if (idr || !m->tables_sent) write_tables(m);
+  /* PAT/PMT devant chaque IDR et au moins toutes les 100 ms (comme ffmpeg ; la norme de
+   * surveillance TR 101 290 exige au plus 500 ms) : un lecteur qui arrive en cours de
+   * route trouve vite le programme. */
+  uint64_t since = (pts90k - m->last_tables_pts) & 0x1ffffffffull;
+  if (idr || !m->tables_sent || since >= TS_TABLES_PERIOD_90K) {
+    write_tables(m);
+    m->last_tables_pts = pts90k;
+  }
 
   uint8_t pes[14];
   pes[0] = 0; pes[1] = 0; pes[2] = 1; pes[3] = 0xe0;   /* flux vidéo 0 */

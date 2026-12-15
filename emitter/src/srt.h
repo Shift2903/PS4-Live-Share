@@ -41,6 +41,7 @@ typedef enum {
   SRT_ERR_BADSECRET = -3,    /* passphrase refusée par le serveur */
   SRT_ERR_PEER_CLOSED = -4,  /* le serveur a fermé la session */
   SRT_ERR_CONFIG = -5,
+  SRT_ERR_REKEY = -6,        /* 2^25 paquets avec la même clé : reconnexion pour en changer */
 } srt_status;
 
 typedef struct {
@@ -63,7 +64,7 @@ typedef struct {
   int connected;
   srt_slot slots[SRT_REXMIT_SLOTS];
   /* statistiques */
-  uint64_t sent, retransmitted, acks, naks, lost_unrecoverable, bytes;
+  uint64_t sent, retransmitted, acks, naks, lost_unrecoverable, bytes, send_full;
   int reject_code;           /* code de refus SRT reçu (1000+), 0 sinon */
 } srt_conn;
 

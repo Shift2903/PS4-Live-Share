@@ -25,14 +25,15 @@ typedef struct {
   int connected, wait_idr, want_keyframe;
   int attempt;               /* échecs consécutifs */
   uint64_t next_try_us;
-  uint64_t pts_base_us, last_frame_us;
+  uint64_t pts_base_us, last_slot;   /* PTS = 90000 + last_slot * 1500 */
   uint64_t frames_sent, frames_dropped, idrs_sent, connects, disconnects, b_frames;
   int last_error;
   emitter_log_fn log;
   void *log_user;
 } emitter;
 
-void emitter_init(emitter *e, const emitter_config *cfg, emitter_log_fn log, void *user);
+/* 0 = OK ; -1 si l'auto-test du chiffrement échoue (rien ne doit alors être émis). */
+int emitter_init(emitter *e, const emitter_config *cfg, emitter_log_fn log, void *user);
 void emitter_push(emitter *e, const uint8_t *data, size_t len);
 /* À appeler souvent (au moins toutes les 50 ms) : ACK/NAK, keepalive, reconnexion. */
 void emitter_tick(emitter *e, int wait_ms);

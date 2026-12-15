@@ -13,8 +13,11 @@ Scénarios :
   4. AES-256 accepté ;
   5. 3 % de pertes sur le réseau (proxy UDP) : retransmissions sur NAK, flux relu intact ;
   6. serveur arrêté 7 s en plein direct : reconnexion automatique (1, 2, 4 s), reprise
-     sur un IDR, nouveau flux relu sans erreur.
-Les secrets de test ne sont jamais affichés ; ils restent dans emitter/build/ (ignoré par Git).
+     sur un IDR, nouveau flux relu sans erreur ;
+  7. débordement du numéro de paquet (31 bits). L'horodatage (32 bits, 71,6 min) est
+     vérifié à part par test_srt_long.py.
+Les secrets de test ne sont jamais affichés ni passés en argument ; ils vivent dans
+emitter/build/ (ignoré par Git) le temps du test, puis sont effacés.
 Ces essais tournent sur Windows : ils ne disent rien du comportement sur la console.
 
 Usage : python test_srt_mediamtx.py [chemin\\mediamtx.exe]   (ou variable MEDIAMTX)
@@ -64,9 +67,10 @@ def build() -> Path:
     exe = BUILD / "send_file.exe"
     src = [HERE / "send_file.c"] + [EMITTER / "src" / f"{m}.c" for m in
                                      ("emitter", "srt", "crypto", "plat", "config", "h264", "tsmux")]
+    # SRT_TEST_HOOKS : variables d'environnement de test (débordements) ; absent du programme console
     env = dict(os.environ, PATH=str(GCC.parent) + os.pathsep + os.environ.get("PATH", ""))
     r = subprocess.run([str(GCC), "-std=c11", "-O2", "-Wall", "-Wextra", "-Wpedantic", "-Werror",
-                        *map(str, src), "-lws2_32", "-lbcrypt", "-lwinmm", "-o", str(exe)],
+                        "-DSRT_TEST_HOOKS", *map(str, src), "-lws2_32", "-lbcrypt", "-lwinmm", "-o", str(exe)],
                        capture_output=True, text=True, env=env)
     if r.returncode:
         sys.exit("échec de compilation :\n" + r.stderr)
@@ -87,6 +91,10 @@ def write_mtx_config(sec: dict) -> Path:
         t, n = re.subn(rf"^{key}:.*$", f"{key}: {val}", t, flags=re.M)
         assert n == 1, key
     t += f"\nrtspAddress: 127.0.0.1:{RTSP_PORT}\nprotocols: [tcp]\n"
+    # Test seulement : lecture RTSP sans mot de passe depuis 127.0.0.1, pour ne pas mettre
+    # de jeton dans les arguments de ffmpeg (visibles dans la liste des processus).
+    t = t.replace("authInternalUsers:\n", "authInternalUsers:\n  - user: any\n    pass:\n"
+                  "    ips: ['127.0.0.1']\n    permissions:\n      - action: read\n        path: live\n", 1)
     WORK.mkdir(parents=True, exist_ok=True)
     p = WORK / "mediamtx.yml"
     p.write_text(t, encoding="utf-8")
@@ -125,9 +133,10 @@ class Server:
         return self.log.read_text(encoding="utf-8", errors="replace")
 
 
-def send(exe: Path, ini: Path, src: Path, seconds: float) -> tuple[dict, str]:
+def send(exe: Path, ini: Path, src: Path, seconds: float, env: dict | None = None) -> tuple[dict, str]:
     r = subprocess.run([str(exe), str(ini), str(src), str(seconds)], capture_output=True, text=True,
-                       encoding="utf-8", errors="replace", timeout=seconds + 30)
+                       encoding="utf-8", errors="replace", timeout=seconds + 30,
+                       env=dict(os.environ, **(env or {})))
     try:
         stats = json.loads(r.stdout.strip().splitlines()[-1])
     except (IndexError, json.JSONDecodeError):
@@ -218,7 +227,7 @@ def main() -> int:
     sec = {k: rnd(n) for k, n in (("PUBLISH_PASS", 24), ("VIEWER_TOKEN", 20), ("SRT_PASSPHRASE", 32),
                                    ("SRT_READ_PASSPHRASE", 32))}
     server = Server(mtx, write_mtx_config(sec))
-    rtsp = f"rtsp://viewer:{sec['VIEWER_TOKEN']}@127.0.0.1:{RTSP_PORT}/live"
+    rtsp = f"rtsp://127.0.0.1:{RTSP_PORT}/live"
     ref_md5 = framemd5(ref)
     good = write_ini("good.ini", SRT_PORT, sec["PUBLISH_PASS"], sec["SRT_PASSPHRASE"])
     server.start()
@@ -244,7 +253,9 @@ def main() -> int:
         check((p.get("codec_name"), p.get("width"), p.get("height")) == ("h264", 1280, 720), "flux relu : H.264 1280x720")
         check(decode_errors(rec) == "", "flux relu décodé sans erreur")
         ok, n = matches_reference(framemd5(rec), ref_md5)
-        check(ok and n >= 380, f"{n} images relues, identiques à la source et dans l'ordre (≈ 60 i/s sur 7 s)")
+        # 7 s d'enregistrement, moins l'attente du prochain IDR (jusqu'à 1 s) et le démarrage
+        # de la lecture RTSP : au moins 5 s d'images, soit 300.
+        check(ok and n >= 300, f"{n} images relues, identiques à la source et dans l'ordre (≈ 60 i/s, ≥ 300 attendues)")
 
         print("\n2. Mauvaise passphrase")
         before = server.text().count("is publishing")
@@ -306,8 +317,26 @@ def main() -> int:
         check(server.text().count("is publishing to path 'live'") >= 1, "MediaMTX relancé reçoit de nouveau le flux")
         check(stats.get("keyframe_requests") == 2, "un IDR demandé à chaque connexion")
         check(decode_errors(rec) == "" and len(framemd5(rec)) >= 250, "flux après reconnexion relu sans erreur")
+
+        print("\n7. Débordement du numéro de paquet (2^31 - 1 puis 0)")
+        time.sleep(3)
+        rec = WORK / "rec7.ts"
+        th = threading.Thread(target=start_rec)
+        th.start()
+        stats, log = send(exe, good, ref, 12, {"SRT_TEST_FIRST_SEQ": str(2**31 - 2000)})
+        th.join()
+        rp.wait(timeout=20)
+        check(stats.get("connects") == 1 and stats.get("disconnects") == 0 and stats.get("srt_sent", 0) > 4000,
+              f"numéro de paquet passé par 2^31 vers t+2,5 s : {stats.get('srt_sent')} paquets, aucune coupure")
+        check(decode_errors(rec) == "", "flux relu sans erreur de part et d'autre du débordement")
+        ok, n = matches_reference(framemd5(rec), ref_md5)
+        check(ok and n >= 380, f"{n} images relues, identiques à la source")
     finally:
         server.stop()
+        # Les secrets de test ne survivent pas au test.
+        for f in WORK.glob("*.ini"):
+            f.unlink()
+        (WORK / "mediamtx.yml").unlink(missing_ok=True)
 
     print("\nRésultat : aucun échec." if fails == 0 else f"\nRésultat : {fails} échec(s).")
     return fails

@@ -6,6 +6,8 @@
  *   - AES Key Wrap (RFC 3394) pour envoyer la clé de session ;
  *   - SHA-1, HMAC-SHA1 et PBKDF2-HMAC-SHA1 pour dériver la clé de la passphrase.
  * Vérifiées par les vecteurs officiels : emitter/tests/test_crypto.c.
+ * Les tables AES sont construites au premier appel (crypto_selftest au démarrage) :
+ * ne pas appeler pour la première fois depuis deux threads à la fois.
  * Ces fonctions ne sont pas à temps constant : sans importance ici (l'attaquant ne
  * peut pas mesurer le temps de calcul sur la console). */
 #pragma once
@@ -39,7 +41,11 @@ void sha1_update(sha1_ctx *c, const void *data, size_t len);
 void sha1_final(sha1_ctx *c, uint8_t out[20]);
 
 void hmac_sha1(const uint8_t *key, size_t key_len, const uint8_t *msg, size_t msg_len, uint8_t out[20]);
-void pbkdf2_hmac_sha1(const uint8_t *pass, size_t pass_len, const uint8_t *salt, size_t salt_len,
-                      unsigned iterations, uint8_t *out, size_t out_len);
+int pbkdf2_hmac_sha1(const uint8_t *pass, size_t pass_len, const uint8_t *salt, size_t salt_len,
+                     unsigned iterations, uint8_t *out, size_t out_len);   /* 0 = OK */
+
+/* Vérifie AES-128/256, Key Wrap et PBKDF2 sur des vecteurs officiels ; 0 = OK.
+ * À appeler au démarrage, avant tout thread : prépare aussi les tables AES. */
+int crypto_selftest(void);
 
 void crypto_wipe(void *p, size_t n);   /* effacement qui ne sera pas supprimé par le compilateur */

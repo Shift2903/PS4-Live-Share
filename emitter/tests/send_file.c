@@ -63,7 +63,7 @@ int main(int argc, char **argv) {
   fclose(f);
   double seconds = atof(argv[3]);
 
-  emitter_init(&g_e, &cfg, on_log, NULL);
+  if (emitter_init(&g_e, &cfg, on_log, NULL)) return 3;
   config_wipe(&cfg);
   uint64_t t0 = plat_now_us(), frame = 0, keyframe_requests = 0;
   size_t pos = 0;
@@ -84,14 +84,15 @@ int main(int argc, char **argv) {
   printf("{\"frames_read\":%llu,\"frames_sent\":%llu,\"frames_dropped\":%llu,\"idrs_sent\":%llu,"
          "\"connects\":%llu,\"disconnects\":%llu,\"keyframe_requests\":%llu,\"srt_sent\":%llu,"
          "\"retransmitted\":%llu,\"acks\":%llu,\"naks\":%llu,\"last_error\":%d,\"reject_code\":%d,"
-         "\"b_frames\":%llu}\n",
+         "\"b_frames\":%llu,\"send_full\":%llu,\"lost_unrecoverable\":%llu}\n",
          (unsigned long long)frame, (unsigned long long)g_e.frames_sent,
          (unsigned long long)g_e.frames_dropped, (unsigned long long)g_e.idrs_sent,
          (unsigned long long)g_e.connects, (unsigned long long)g_e.disconnects,
          (unsigned long long)keyframe_requests, (unsigned long long)g_e.srt.sent,
          (unsigned long long)g_e.srt.retransmitted, (unsigned long long)g_e.srt.acks,
          (unsigned long long)g_e.srt.naks, g_e.last_error, g_e.srt.reject_code,
-         (unsigned long long)g_e.b_frames);
+         (unsigned long long)g_e.b_frames, (unsigned long long)g_e.srt.send_full,
+         (unsigned long long)g_e.srt.lost_unrecoverable);
   emitter_stop(&g_e);
   free(d);
   return 0;

@@ -16,6 +16,7 @@ typedef int socklen_t;
 #else
 #include <errno.h>
 #include <fcntl.h>
+#include <signal.h>
 #include <netdb.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
@@ -25,6 +26,11 @@ typedef int socklen_t;
 #include <time.h>
 #include <unistd.h>
 #include <stdlib.h>
+#if defined(__ORBIS__) || defined(__PS4__) || defined(__FreeBSD__)
+#include <sys/types.h>
+#include <sys/sysctl.h>
+#define PLAT_HAVE_KERN_ARND 1
+#endif
 #define CLOSESOCK close
 #define SOCK_ERR errno
 #endif
@@ -34,6 +40,8 @@ int plat_init(void) {
   WSADATA w;
   return WSAStartup(MAKEWORD(2, 2), &w) ? -1 : 0;
 #else
+  /* Une écriture sur une socket TCP fermée par PBS ne doit pas tuer le payload. */
+  signal(SIGPIPE, SIG_IGN);
   return 0;
 #endif
 }
@@ -69,8 +77,31 @@ int plat_random(void *buf, size_t len) {
 #ifdef _WIN32
   return BCryptGenRandom(NULL, buf, (ULONG)len, BCRYPT_USE_SYSTEM_PREFERRED_RNG) == 0 ? 0 : -1;
 #else
-  arc4random_buf(buf, len);   /* libc FreeBSD ; à vérifier dans le SDK de la console */
-  return 0;
+  uint8_t *p = buf;
+  size_t off = 0;
+#ifdef PLAT_HAVE_KERN_ARND
+  /* Générateur du noyau (FreeBSD, donc Orbis), par morceaux : KERN_ARND rend au plus
+   * 256 octets par appel. On n'utilise pas arc4random_buf : dans le SDK PS4 c'est
+   * l'ancien générateur RC4 de FreeBSD 9, inadapté à la création de clés. */
+  int mib[2] = {CTL_KERN, KERN_ARND};
+  while (off < len) {
+    size_t n = len - off > 256 ? 256 : len - off;
+    if (sysctl(mib, 2, p + off, &n, NULL, 0) == -1 || n == 0) break;
+    off += n;
+  }
+  if (off == len) return 0;
+  off = 0;
+#endif
+  int fd = open("/dev/urandom", O_RDONLY);
+  if (fd < 0) return -1;
+  while (off < len) {
+    ssize_t n = read(fd, p + off, len - off);
+    if (n < 0 && errno == EINTR) continue;
+    if (n <= 0) break;
+    off += (size_t)n;
+  }
+  close(fd);
+  return off == len ? 0 : -1;   /* pas de hasard sûr : on refuse plutôt que d'improviser */
 #endif
 }
 
@@ -124,6 +155,10 @@ plat_sock plat_tcp_connect(const char *host, uint16_t port, int timeout_ms, char
   if (resolve(host, port, SOCK_STREAM, &a, err, errlen)) return PLAT_BAD_SOCK;
   plat_sock s = (plat_sock)socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
   if (s == PLAT_BAD_SOCK) { snprintf(err, errlen, "socket TCP : erreur %d", SOCK_ERR); return PLAT_BAD_SOCK; }
+#ifdef SO_NOSIGPIPE
+  int one = 1;
+  setsockopt(s, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof one);
+#endif
   set_nonblock(s, 1);
   connect(s, (struct sockaddr *)&a, sizeof a);
   fd_set w;
@@ -142,25 +177,50 @@ plat_sock plat_tcp_connect(const char *host, uint16_t port, int timeout_ms, char
   return s;
 }
 
-int plat_send(plat_sock s, const void *buf, size_t len) {
-  int n = (int)send(s, (const char *)buf, (int)len, 0);
-  return n == (int)len ? n : -1;
+static int would_block(void) {
+#ifdef _WIN32
+  int e = WSAGetLastError();
+  return e == WSAEWOULDBLOCK || e == WSAEINTR || e == WSAENOBUFS;
+#else
+  return errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR || errno == ENOBUFS;
+#endif
 }
 
-int plat_recv(plat_sock s, void *buf, size_t len, int timeout_ms) {
+int plat_send(plat_sock s, const void *buf, size_t len) {
+  int n = (int)send(s, (const char *)buf, (int)len, 0);
+  if (n == (int)len) return n;
+  if (n < 0 && would_block()) return 0;   /* tampon plein : paquet non envoyé, pas une coupure */
+  return -1;
+}
+
+static int wait_readable(plat_sock s, int timeout_ms) {
   fd_set r;
   FD_ZERO(&r);
   FD_SET(s, &r);
   struct timeval tv = {timeout_ms / 1000, (timeout_ms % 1000) * 1000};
-  int rc = select((int)s + 1, &r, NULL, NULL, &tv);
+  return select((int)s + 1, &r, NULL, NULL, &tv);
+}
+
+int plat_recv(plat_sock s, void *buf, size_t len, int timeout_ms) {
+  int rc = wait_readable(s, timeout_ms);
   if (rc == 0) return 0;
-  if (rc < 0) return -1;
+  if (rc < 0) return would_block() ? 0 : -1;
   int n = (int)recv(s, (char *)buf, (int)len, 0);
   if (n > 0) return n;
+  if (n < 0 && would_block()) return 0;
+  return -1;                             /* TCP : 0 = fermé par le pair */
+}
+
+int plat_recv_dgram(plat_sock s, void *buf, size_t len, int timeout_ms) {
+  int rc = wait_readable(s, timeout_ms);
+  if (rc == 0) return 0;
+  if (rc < 0) return would_block() ? 0 : -1;
+  int n = (int)recv(s, (char *)buf, (int)len, 0);
+  if (n >= 0) return n;                  /* datagramme vide : rien à traiter */
 #ifdef _WIN32
-  if (n < 0 && WSAGetLastError() == WSAECONNRESET) return -1;   /* ICMP « port fermé » */
+  if (WSAGetLastError() == WSAEMSGSIZE) return 0;   /* datagramme trop grand : ignoré */
 #endif
-  return -1;
+  return would_block() ? 0 : -1;         /* ICMP « port fermé » : le serveur ne répond plus */
 }
 
 void plat_close(plat_sock s) {
