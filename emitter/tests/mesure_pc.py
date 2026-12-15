@@ -30,8 +30,9 @@ import test_pbs_e2e as e2e  # noqa: E402
 from fake_pbs import FakePBS  # noqa: E402
 
 t.WORK = e2e.BUILD / "mtx_mesure"
-t.SRT_PORT, t.RTSP_PORT = 50890, 50554
-PBS_PORT = 50520
+# TCP sous 49152 : au-dessus, Windows réserve des plages pour WSL/Hyper-V (WinError 10013).
+t.SRT_PORT, t.RTSP_PORT = 50890, 37554
+PBS_PORT = 37520
 
 
 class PMC(ctypes.Structure):
