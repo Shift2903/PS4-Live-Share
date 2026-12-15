@@ -66,13 +66,46 @@ passe à `orbis-ld`, vérifiés avec `-###`. Aucune erreur trouvée, donc pas de
   premier moyen échoue. Si les deux échouent, SRT refuse de se connecter plutôt que de
   chiffrer avec un mauvais hasard.
 
+## Version 0.2 (kit actuel)
+
+`3-ps4-live-share.elf` du kit est maintenant la v0.2, SHA-256
+`5ad12e04c7a005da006eea07e3ee8571e865cfa73ec4814127931880d330081b`. La v0.1 auditée plus haut
+reste dans `build/ps4-llvm18/`.
+
+**Changements de la v0.2 :**
+- coupure SRT détectée après 3 s de silence au lieu de 5 s ;
+- indice dans le message de refus ;
+- journal de secours quand les réglages sont illisibles.
+
+**Vérifications refaites sur la v0.2 :**
+- même en-tête et mêmes 3 LOAD ;
+- 58 GLOB_DAT et 27 RELATIVE ;
+- mêmes DT_NEEDED et **mêmes 58 imports** ;
+- ni TLS ni AVX.
+
+## Compatibilité 14.00 vérifiable sans console
+
+- **Démarrage du SDK.** `crt/kernel.c` a une entrée `0x14000000` : adresses du noyau,
+  `copyin`, `copyout`, `targetid`. `crt/patch.c` a une entrée `0x1400`.
+  - Seul `KERNEL_OFFSET_VMSPACE_P_ROOT` manque (« TODO »).
+  - Il ne sert qu'à `kernel_get/set_vmem_protection`, que ni le démarrage ni notre code
+    n'appellent.
+- **Exports.** Nos 58 imports sont exportés en 6.72 **et** en 9.00 (base `idc/ps4libdoc`).
+- **PBS.** Son README le déclare validé sur PS4 14.00 et 14.02. Il est construit avec ce
+  même SDK et envoyé au port 9090 par ses propres outils. Il prouve donc, si cette
+  déclaration est exacte, le démarrage du SDK, le chargement de `libSceNet` et 33 de nos
+  58 fonctions sur 14.00.
+- **Correction faite.** `sonder-ps4.ps1` ouvrait des connexions vides vers les chargeurs
+  (9090, 9020, 9021), ce que les outils de PBS interdisent. Il ne les sonde plus.
+
 ## Ce qui n'est pas confirmé
 
 - **Les symboles en 14.00** : aucune liste d'exports publique n'existe pour cette version.
   Une absence se verrait au lancement : rtld écrit `klog_libload_error` ou une erreur de
   symbole dans `/dev/klog`, et le payload s'arrête sans rien faire.
-- **Le chargeur de GoldHEN (9090)** : on ne sait pas s'il charge un ELF de la même façon
-  qu'elfldr. Le protocole valide d'abord le chargeur avec hello_world.
+- **Le chargeur de GoldHEN (9090)** : ses sources ne sont pas publiques. Les outils de PBS
+  lui envoient le même format d'ELF, ce qui est encourageant, mais seul l'essai avec
+  hello_world le confirmera.
 - **Les 9,5 Mio de mémoire statique** : 9,3 Mio viennent du tampon de retransmission SRT
   (4096 paquets, environ 4 s à 10 Mb/s). Le chargement fait copier toute cette zone par
   elfldr. Rien n'indique que c'est trop, mais ce n'est pas mesuré sur la console.

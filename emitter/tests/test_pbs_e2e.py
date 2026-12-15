@@ -40,14 +40,14 @@ PBS_BASE = 47520
 check = t.check
 
 
-def build() -> Path:
-    if os.environ.get("PLS_EXE"):          # programme déjà construit (ex. version instrumentée UBSan)
+def build(defines: tuple[str, ...] = (), name: str = "ps4-live-share.exe") -> Path:
+    if os.environ.get("PLS_EXE") and not defines:   # programme déjà construit (ex. UBSan)
         return Path(os.environ["PLS_EXE"])
-    exe = BUILD / "ps4-live-share.exe"
+    exe = BUILD / name
     env = dict(os.environ, PATH=str(t.GCC.parent) + os.pathsep + os.environ.get("PATH", ""))
     src = sorted((EMITTER / "src").glob("*.c"))
     r = subprocess.run([str(t.GCC), "-std=c11", "-O2", "-Wall", "-Wextra", "-Wpedantic", "-Werror",
-                        *map(str, src), "-lws2_32", "-lbcrypt", "-lwinmm", "-o", str(exe)],
+                        *defines, *map(str, src), "-lws2_32", "-lbcrypt", "-lwinmm", "-o", str(exe)],
                        capture_output=True, text=True, env=env)
     if r.returncode:
         sys.exit("échec de compilation :\n" + r.stderr)
@@ -288,6 +288,17 @@ def main() -> int:
         r = subprocess.run([str(exe), str(t.WORK / "absent.ini")], capture_output=True, text=True,
                            encoding="utf-8", errors="replace", timeout=10)
         check(r.returncode == 2, "fichier de réglages absent : refus, code 2")
+        # Comme sur la console : lancé sans argument, réglages introuvables -> l'erreur doit
+        # arriver dans le journal de secours (le chargeur n'affiche pas la sortie standard).
+        fb = t.WORK / "secours.log"
+        fb.unlink(missing_ok=True)
+        cfgp = (t.WORK / "absent-console.ini").as_posix()
+        vexe = build((f'-DPLS_DEFAULT_CONFIG="{cfgp}"', f'-DPLS_FALLBACK_LOG="{fb.as_posix()}"'),
+                     "ps4-live-share-secours.exe")
+        r = subprocess.run([str(vexe)], capture_output=True, timeout=10)
+        txt = fb.read_text(encoding="utf-8", errors="replace") if fb.exists() else ""
+        check(r.returncode == 2 and "réglages" in txt and "illisible" in txt,
+              "sans argument et sans réglages : erreur écrite dans le journal de secours")
 
         print("\n10. Secrets")
         everything = "\n".join(logs)

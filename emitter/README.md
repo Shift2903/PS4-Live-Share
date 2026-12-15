@@ -5,9 +5,11 @@ le met en MPEG-TS et l'envoie en SRT chiffré au serveur, avec reconnexion autom
 Architecture et raisons : [`docs/AUDIT-PS4.md`](../docs/AUDIT-PS4.md). Contrat du flux :
 [`docs/SPEC-SOURCE.md`](../docs/SPEC-SOURCE.md).
 
-**État : la chaîne H.264 → MPEG-TS → SRT chiffré → reconnexion est écrite et testée sur
-Windows, contre un vrai MediaMTX 1.9.3. Rien n'a encore tourné sur la console** (il reste le
-client HTTP vers PBS, le programme console et la compilation `.elf`).
+**État : le programme complet est écrit et testé sur Windows. Il comprend la lecture de PBS,
+la conversion H.264 → MPEG-TS, l'envoi en SRT chiffré et la reconnexion. Les tests tournent
+contre un vrai MediaMTX 1.9.3, avec un faux PBS, des coupures et un réseau dégradé.
+Le payload `.elf` (v0.2) est compilé et audité (`ps4/AUDIT-ELF.md`). Rien n'a encore tourné
+sur la console** : voir `ps4/PROTOCOLE-TEST.md`.
 
 ## Contenu
 
@@ -27,6 +29,8 @@ client HTTP vers PBS, le programme console et la compilation `.elf`).
 | `src/config.c` | Lecture des réglages `CLÉ=valeur` (secrets compris) depuis un fichier, jamais depuis le code |
 | `src/plat.c` | Sockets, horloge et hasard : Windows (tests) et POSIX/BSD/Orbis (console : **compile pour la cible PS4, jamais exécuté**) |
 | `tests/` | Outils et scripts de test (voir plus bas) |
+| `tests/banc_local.py` | Banc local : faux PBS → émetteur → MediaMTX local → site, ou préparation du premier essai console contre le PC (`--console`) |
+| `tests/mesure_pc.py` | Mémoire, processeur et handles de l'émetteur sur 5 min, **sur PC seulement** |
 
 C11 sans dépendance externe ni allocation dynamique dans la chaîne, pour compiler tel quel
 avec le SDK de la console.
@@ -63,10 +67,46 @@ python emitter\tests\run_all.py C:\chemin\vers\mediamtx.exe
 | SRT (`test_srt_mediamtx.py`) | contre MediaMTX configuré avec `cloud/mediamtx.template.yml` et des secrets aléatoires : publication AES-128 relue en RTSP identique à la source ; mauvaise passphrase et mauvais mot de passe refusés ; AES-256 ; 3 % de pertes réparées par retransmission ; serveur coupé 7 s puis reconnexion (délais 1, 2, 4, 8 s) ; débordement des numéros de séquence |
 | Interopérabilité (`test_srt_interop.py`) | ffmpeg/libsrt et notre émetteur face au même MediaMTX, paquets capturés et déchiffrés par un analyseur Python indépendant : poignée de main, en-têtes, refus, pertes, coupure |
 | Programme complet (`test_pbs_e2e.py`, faux PBS `fake_pbs.py`) | flux relu identique à la source, image clé ~1/s, PBS sur un autre port, coupure de PBS, 503, PBS absent puis lancé, PBS figé, serveur SRT redémarré, arrêt propre, réponses invalides, réglages invalides, aucun secret dans les journaux ; passe aussi compilé avec UBSan (`PLS_EXE=…`) |
+| Coupures et réseau dégradé (`test_reseau.py`, relais UDP `NetSim`) | coupure de 2 s et de 12 s, puis reconnexion seule ; 5 % de pertes dans chaque sens, doublons et gigue de 40 ± 25 ms, flux décodé sans erreur ; ligne saturée ; serveur introuvable, port fermé, mauvaise passphrase : message clair, essais espacés, pas de plantage |
 | Longue durée (`test_srt_long.py`, à part, 74 min) | une seule connexion sur 74 min, débordement de l'horodatage SRT (71,6 min) relu sans erreur |
 
 Tout ce qui est compilé ou généré va dans `emitter/build/` (ignoré par Git), secrets de test
 compris.
+
+## Mesures sur PC (pas des mesures PS4)
+
+Faites avec `tests/mesure_pc.py` sur un PC Windows 10 à processeur Intel de 7e génération
+(famille 6, modèle 158), pendant 5 min à 60 i/s, avec une coupure du serveur de 8 s à
+mi-parcours. Processeur, système, allocateur et pile réseau ne sont pas ceux de la console :
+ces chiffres servent à repérer une fuite ou un coût anormal. Ils ne prédisent pas le
+comportement sur PS4.
+
+| Mesure | Valeur |
+| --- | --- |
+| Mémoire privée | 10,2 Mio, stable : −12 Ko/min entre 30 s et 5 min, donc pas de fuite |
+| Pic de mémoire de travail | 13,2 Mio |
+| Processeur | 1,25 % d'un cœur (conversion, chiffrement AES, envoi) |
+| Handles | 69 au début, 69 à la fin (pas de fuite de socket) |
+
+Sur la console, la mémoire statique est d'environ 9,5 Mio : le tampon de retransmission
+SRT fait 4096 paquets. Le démarrage du SDK la met à zéro, elle est donc toute occupée.
+
+## Limites réseau mesurées (relais `NetSim`, MediaMTX 1.9.3)
+
+| Conditions | Latence 200 ms | Latence 500 ms |
+| --- | --- | --- |
+| 1 % de pertes par sens, 10 ± 5 ms | aucune image perdue | — |
+| 5 % de pertes par sens, 1 % de doublons, 40 ± 25 ms | **images perdues** à chaque essai, chez nous comme chez ffmpeg/libsrt | images perdues dans 4 essais sur 6 (1 ou 2 groupes d'images sur 15 s), jamais de coupure |
+| Coupure de 2 s | MediaMTX ferme la session au bout d'environ 2 s ; reconnexion automatique, environ 1 s après la détection | — |
+| Coupure de 12 s | coupure détectée en 3 s ; image revenue environ 4 s après le retour du réseau | — |
+
+Si le Wi-Fi de la console perd beaucoup de paquets, monter `SRT_LATENCY_MS` jusqu'à 500,
+le maximum prévu par `docs/SPEC-SOURCE.md`. Cela réduit les pertes d'images sans les
+supprimer.
+
+Piste d'amélioration, non faite : renvoyer de soi-même un paquet qui n'a pas été
+acquitté. Aujourd'hui, l'émetteur ne retransmet que sur demande (NAK), et une demande
+perdue fait donc perdre le paquet.
 
 ## Compiler le payload pour la console
 

@@ -53,6 +53,7 @@ def main():
         results.append(run("SRT contre MediaMTX", [sys.executable, str(HERE / "test_srt_mediamtx.py"), mtx]))
         results.append(run("Interopérabilité avec ffmpeg/libsrt", [sys.executable, str(HERE / "test_srt_interop.py"), mtx]))
         results.append(run("Programme complet avec faux PBS", [sys.executable, str(HERE / "test_pbs_e2e.py"), mtx]))
+        results.append(run("Coupures et réseau dégradé", [sys.executable, str(HERE / "test_reseau.py"), mtx]))
     else:
         print("\n(SRT contre MediaMTX non lancé : donne le chemin de mediamtx.exe)")
     failed = results.count(False)

@@ -23,7 +23,13 @@
 #ifndef PLS_DEFAULT_CONFIG
 #define PLS_DEFAULT_CONFIG "/data/ps4-live-share/config.ini"
 #endif
-#define PLS_VERSION "0.1"
+/* Journal de secours, utilisé seulement quand les réglages ne peuvent pas être lus (et ne
+ * donnent donc pas LOG_FILE) et que le programme est lancé sans argument, comme sur la
+ * console : le chargeur de GoldHEN n'affiche pas la sortie standard. */
+#ifndef PLS_FALLBACK_LOG
+#define PLS_FALLBACK_LOG "/data/ps4-live-share/emitter.log"
+#endif
+#define PLS_VERSION "0.2"
 
 static emitter g_em;         /* gros (tampons d'images) : jamais sur la pile */
 static pbs_reader g_pbs;
@@ -81,8 +87,14 @@ int main(int argc, char **argv) {
 
   static emitter_config cfg;
   char err[200];
-  if (config_load(cfg_path, &cfg, err, sizeof err)) { logm("réglages : %s", err); return 2; }
-  if (cfg.log_file[0]) g_logf = fopen(cfg.log_file, "a");
+  if (config_load(cfg_path, &cfg, err, sizeof err)) {
+    if (argc <= 1) g_logf = fopen(PLS_FALLBACK_LOG, "a");
+    logm("réglages (%s) : %s", cfg_path, err);
+    if (g_logf) fclose(g_logf);
+    return 2;
+  }
+  if (cfg.log_file[0] && !(g_logf = fopen(cfg.log_file, "a")))
+    logm("attention : impossible d'ouvrir le journal %s (le dossier existe-t-il ?)", cfg.log_file);
   logm("PS4 Live Share, émetteur %s : PBS %s:%d -> SRT %s:%d (AES-%d, latence %d ms)", PLS_VERSION,
        cfg.pbs_host, cfg.pbs_port, cfg.server_host, cfg.server_port, cfg.key_len * 8, cfg.latency_ms);
   if (cfg.stop_file[0]) remove(cfg.stop_file);   /* un ancien fichier d'arrêt ne doit pas bloquer le départ */

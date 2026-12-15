@@ -223,7 +223,10 @@ int srt_connect(srt_conn *c, const srt_config *cfg, char *err, size_t errlen) {
     c->reject_code = (int)type;
     /* 1000 + code : SRT_REJ_BADSECRET (10) ou les codes 1400+ de MediaMTX (auth) */
     rc = (type == 1010) ? SRT_ERR_BADSECRET : SRT_ERR_REJECTED;
-    snprintf(err, errlen, "refus du serveur (code SRT %d)", (int)type);
+    /* MediaMTX 1.9.3 répond 1002 aussi bien pour une mauvaise passphrase que pour un
+     * mauvais mot de passe de publication (relevé en test, comme libsrt/ffmpeg). */
+    snprintf(err, errlen, "refus du serveur (code SRT %d) : vérifier SRT_PASSPHRASE et PUBLISH_PASS",
+             (int)type);
     goto fail;
   }
   c->peer_id = get32(r + 24);

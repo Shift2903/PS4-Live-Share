@@ -21,7 +21,11 @@
 #define SRT_MAX_PAYLOAD 1316
 #define SRT_HDR 16
 #define SRT_REXMIT_SLOTS 4096          /* ~4 s à 10 Mb/s */
-#define SRT_PEER_IDLE_US 5000000u      /* 5 s sans nouvelles du serveur = coupure */
+/* 3 s sans nouvelles du serveur = coupure. MediaMTX (gosrt) ferme de son côté une session
+ * muette depuis ~2 s (SPEC-SOURCE §3, relevé en test) : attendre plus ne ferait qu'allonger
+ * le trou d'image après une micro-coupure. En marche normale le serveur envoie un ACK
+ * toutes les 10 ms. */
+#define SRT_PEER_IDLE_US 3000000u
 #define SRT_MAX_PACKETS_PER_KEY (1u << 25)
 
 typedef struct {
