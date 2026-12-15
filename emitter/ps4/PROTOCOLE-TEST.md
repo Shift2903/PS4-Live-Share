@@ -61,7 +61,7 @@ d'abord, sur la documentation du chargeur, qu'il accepte un `.elf`. S'il n'accep
 
 1. Envoyer `emitter\build\ps4-test-kit\2-pbs-remote-stream.elf` au chargeur, comme à
    l'étape 2.
-2. Attendre la notification de PBS sur la console.
+2. Attendre quelques secondes que PBS démarre la capture.
 3. Ouvrir `http://<ip>:7520/` depuis un téléphone ou le PC : la page de PBS doit s'afficher.
 4. Enregistrer 30 s de flux et le vérifier :
 
