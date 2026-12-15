@@ -2,7 +2,7 @@
 # À lancer seulement à l'étape prévue du protocole (PROTOCOLE-TEST.md), console prête.
 # Le chargeur reçoit le fichier par TCP et le lance ; rien n'est installé : un redémarrage
 # de la console efface tout.
-# Usage : powershell -ExecutionPolicy Bypass -File envoyer-elf.ps1 -Ip 192.168.1.42 -Port 9021 -Elf chemin\fichier.elf
+# Usage : powershell -ExecutionPolicy Bypass -File envoyer-elf.ps1 -Ip 192.168.1.42 -Port 9090 -Elf chemin\fichier.elf
 param(
   [Parameter(Mandatory = $true)][string]$Ip,
   [Parameter(Mandatory = $true)][ValidateSet(9020, 9021, 9090)][int]$Port,
