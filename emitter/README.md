@@ -8,8 +8,9 @@ Architecture et raisons : [`docs/AUDIT-PS4.md`](../docs/AUDIT-PS4.md). Contrat d
 **État : le programme complet est écrit et testé sur Windows. Il comprend la lecture de PBS,
 la conversion H.264 → MPEG-TS, l'envoi en SRT chiffré et la reconnexion. Les tests tournent
 contre un vrai MediaMTX 1.9.3, avec un faux PBS, des coupures et un réseau dégradé.
-Le payload `.elf` (v0.2) est compilé et audité (`ps4/AUDIT-ELF.md`). Rien n'a encore tourné
-sur la console** : voir `ps4/PROTOCOLE-TEST.md`.
+Le payload `.elf` (v0.2) a tourné 30 min sur la console le 15/12/2026.** La version 0.3, plus
+résistante aux trous de Wi-Fi, a tenu 30 min le 16/12 sans coupure de session (écran d'accueil).
+C'est le correctif `v0.3/v0.3.patch`, à appliquer sur ce dossier ; il n'est pas encore intégré.
 
 ## Contenu
 

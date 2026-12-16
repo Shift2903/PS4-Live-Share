@@ -1,0 +1,1763 @@
+diff --git a/cloud/mediamtx-1.22.template.yml b/cloud/mediamtx-1.22.template.yml
+new file mode 100644
+index 0000000..e64e017
+--- /dev/null
++++ b/cloud/mediamtx-1.22.template.yml
+@@ -0,0 +1,85 @@
++# PS4 Live Share — configuration MediaMTX 1.22.1 (modèle séparé ; celui de 1.9.3 reste mediamtx.template.yml)
++#
++# CE FICHIER EST UN MODÈLE. Ne le modifiez pas pour y mettre vos secrets :
++# lancez  ./init-secrets.sh <IP_PUBLIQUE>  qui génère mediamtx.yml (non versionné)
++# en remplaçant les marqueurs (mots entourés de deux soulignés) par des valeurs aléatoires.
++
++logLevel: info
++logDestinations: [stdout]
++
++readTimeout: 10s
++writeTimeout: 10s
++writeQueueSize: 1024
++udpMaxPayloadSize: 1472
++
++###############################################################################
++# Authentification
++#  - "ps4"    : seul compte autorisé à PUBLIER sur le chemin "live"
++#  - "viewer" : compte de LECTURE ; son mot de passe est le jeton donné aux amis
++# Tout le reste (autres chemins, autres actions) est refusé.
++authMethod: internal
++authInternalUsers:
++  - user: ps4
++    pass: __PUBLISH_PASS__
++    ips: []
++    permissions:
++      - action: publish
++        path: live
++
++  - user: viewer
++    pass: __VIEWER_TOKEN__
++    ips: []
++    permissions:
++      - action: read
++        path: live
++
++###############################################################################
++# Services inutiles coupés (surface d'attaque minimale)
++api: no
++metrics: no
++pprof: no
++playback: no
++rtsp: no
++rtmp: no
++hls: no
++# Nouveau depuis 1.9.3 : activé par défaut et ouvert sur toutes les interfaces (8892, 8893).
++moq: no
++
++###############################################################################
++# SRT — ingestion
++# URL de publication :
++#   srt://stream.ondewave.fr:8890?streamid=publish:live:ps4:<PUBLISH_PASS>&passphrase=<SRT_PASSPHRASE>&pkt_size=1316
++srt: yes
++srtAddress: :8890
++
++###############################################################################
++# WebRTC — diffusion aux spectateurs (WHEP)
++# Caddy termine le HTTPS et transmet à :8889. Le média passe ensuite
++# directement en UDP/TCP sur le port 8189.
++webrtc: yes
++webrtcAddress: :8889
++webrtcEncryption: no                         # le TLS est assuré par Caddy
++webrtcAllowOrigins: ['https://live.ondewave.fr']  # CORS : seul le site spectateur peut appeler WHEP
++webrtcLocalUDPAddress: :8189
++webrtcLocalTCPAddress: :8189
++webrtcIPsFromInterfaces: no                  # ne pas annoncer les IP internes Docker
++webrtcAdditionalHosts: [__PUBLIC_IP__]       # IP publique de la VM, annoncée aux navigateurs
++webrtcHandshakeTimeout: 10s
++webrtcTrustedProxies: ['172.16.0.0/12']      # réseau Docker : vraie IP des spectateurs dans les logs (via Caddy)
++
++###############################################################################
++# Chemins : un seul, "live". Tout autre chemin est inexistant.
++paths:
++  live:
++    source: publisher
++    # "no" : une 2e connexion est refusée tant que la source en cours est vivante.
++    # Avec "yes", le seul mot de passe du streamid (qui circule en clair) suffisait
++    # à couper le direct, même avec une fausse passphrase (testé). La source qui se
++    # reconnecte après une coupure est acceptée dès que l'ancienne session est
++    # fermée (environ 2 s en test) : elle doit donc réessayer après un refus.
++    overridePublisher: no
++    srtPublishPassphrase: __SRT_PASSPHRASE__ # chiffrement AES du flux SRT (10 à 79 caractères)
++    # Lecture en SRT fermée : le code spectateur ne sert qu'au lecteur WebRTC.
++    # Cette passphrase aléatoire n'est donnée à personne ; sans elle, toute
++    # lecture SRT est refusée (testé avec MediaMTX 1.9.3).
++    srtReadPassphrase: __SRT_READ_PASSPHRASE__
+diff --git a/emitter/src/emitter.c b/emitter/src/emitter.c
+index c55fcf3..3a462e5 100644
+--- a/emitter/src/emitter.c
++++ b/emitter/src/emitter.c
+@@ -27,10 +27,14 @@ static void schedule_retry(emitter *e) {
+ 
+ static void drop_connection(emitter *e, int status) {
+   if (!e->connected) return;
++  uint64_t now = plat_now_us();
+   logf_(e, "coupure : %s (envoyés %llu, retransmis %llu)", srt_status_text(status),
+         (unsigned long long)e->srt.sent, (unsigned long long)e->srt.retransmitted);
++  logf_(e, "  session de %.1f s, dernier signe du serveur il y a %llu ms, envois bloqués %llu, aller-retour %u ms",
++        (double)(now - e->connected_us) / 1e6, (unsigned long long)((now - e->srt.last_rx_us) / 1000u),
++        (unsigned long long)e->srt.send_full, e->srt.rtt_us / 1000u);
+   srt_close(&e->srt);
+-  e->connected = 0;
++  e->connected = e->silent = e->stalled = 0;
+   e->disconnects++;
+   e->last_error = status;
+   e->group_len = 0;
+@@ -83,7 +87,7 @@ static void on_au(void *user, const h264_au *au) {
+   ts_mux_write_au(&e->mux, au->data, au->len, pts, au->idr);
+   flush_group(e);          /* fin d'image : on n'attend pas l'image suivante */
+   e->frames_sent++;
+-  if (au->idr) e->idrs_sent++;
++  if (au->idr) { e->idrs_sent++; e->last_idr_us = now; }
+ }
+ 
+ int emitter_init(emitter *e, const emitter_config *cfg, emitter_log_fn log, void *user) {
+@@ -91,7 +95,7 @@ int emitter_init(emitter *e, const emitter_config *cfg, emitter_log_fn log, void
+   e->cfg = *cfg;
+   e->log = log;
+   e->log_user = user;
+-  e->srt.sock = PLAT_BAD_SOCK;
++  e->srt.sock = e->srt.probe = PLAT_BAD_SOCK;
+   h264_asm_init(&e->h264, on_au, e);
+   ts_mux_init(&e->mux, on_ts, e);
+   e->next_try_us = 0;   /* premier essai tout de suite */
+@@ -104,29 +108,105 @@ int emitter_init(emitter *e, const emitter_config *cfg, emitter_log_fn log, void
+ 
+ void emitter_push(emitter *e, const uint8_t *data, size_t len) { h264_asm_push(&e->h264, data, len); }
+ 
++static const char *block_text(int reason) {
++  return reason == PLAT_BLOCK_NOBUFS ? "mémoire réseau pleine"
++         : reason == PLAT_BLOCK_NET  ? "réseau absent"
++                                     : "tampon d'envoi plein";
++}
++
++/* La liaison revient. Si la dernière image clé est assez récente, le serveur peut encore la
++ * réclamer, avec tout ce qui la suit : rien à jeter. Sinon la suite s'afficherait abîmée, on
++ * repart sur une nouvelle image clé. Marge : le temps de la réclamer et de la renvoyer. */
++static void resume(emitter *e, const char *what, uint32_t ms) {
++  uint64_t age = plat_now_us() - e->last_idr_us;
++  int lost = age + e->srt.rtt_us + 50000u > (uint64_t)e->cfg.latency_ms * 1000u;
++  logf_(e, "%s après %u ms, %s", what, ms,
++        lost ? "reprise sur une image clé" : "image clé récente : on continue");
++  if (lost) e->wait_idr = e->want_keyframe = 1;
++  e->srt.silence_us = e->srt.stall_us = 0;
++}
++
++/* Note au journal les silences et les envois bloqués ; reprend sur un IDR après un silence. */
++static void watch_link(emitter *e) {
++  srt_conn *c = &e->srt;
++  uint64_t now = plat_now_us(), quiet = now - c->last_rx_us;
++  uint32_t ms = (uint32_t)((c->silence_us > quiet ? c->silence_us : quiet) / 1000u);
++  if (ms > e->silence_max_ms) e->silence_max_ms = ms;
++  if (!e->silent && quiet > SRT_SILENCE_US) {
++    e->silent = 1;
++    logf_(e, "serveur muet depuis %u ms, session gardée (aller-retour %u ms, envois bloqués %u)", ms,
++          c->rtt_us / 1000u, c->block.packets);
++  }
++  if (c->silence_us) {
++    resume(e, "silence terminé, liaison rétablie", ms);
++    c->acked_us = now;
++    e->silent = e->stalled = 0;
++  }
++  /* Le serveur parle encore (il réclame des paquets) mais ne reçoit plus rien : seule la
++   * montée est coupée. */
++  uint64_t stall = now - c->acked_us;
++  ms = (uint32_t)((c->stall_us > stall ? c->stall_us : stall) / 1000u);
++  if (ms > e->stall_max_ms) e->stall_max_ms = ms;
++  if (!e->silent && !e->stalled && stall > SRT_SILENCE_US) {
++    e->stalled = 1;
++    logf_(e, "montée bloquée : le serveur répond mais ne reçoit plus la vidéo depuis %u ms (envois bloqués %u)", ms,
++          c->block.packets);
++  }
++  if (c->stall_us) {
++    resume(e, "montée rétablie", ms);
++    e->stalled = 0;
++  }
++  srt_block b;
++  if (srt_take_block(c, &b) && b.ms >= 200 && now - e->block_log_us > 2000000u) {
++    e->block_log_us = now;
++    logf_(e, "envois bloqués pendant %llu ms : %u paquets (%s)", (unsigned long long)b.ms, b.packets,
++          block_text(b.reason));
++  }
++}
++
++static void connect_failed(emitter *e, int rc, const char *err) {
++  e->connecting = 0;
++  e->last_error = rc;
++  logf_(e, "échec : %s", err);
++  schedule_retry(e);
++}
++
+ void emitter_tick(emitter *e, int wait_ms) {
++  char err[200];
+   if (e->connected) {
+     int rc = srt_poll(&e->srt, wait_ms);
+     if (rc) drop_connection(e, rc);
+-    return;
+-  }
+-  if (plat_now_us() < e->next_try_us) {
+-    if (wait_ms > 0) plat_sleep_us((uint64_t)wait_ms * 1000u);
++    else watch_link(e);
+     return;
+   }
+   srt_config sc = {e->cfg.server_host, (uint16_t)e->cfg.server_port, e->cfg.streamid,
+                    e->cfg.srt_passphrase, e->cfg.key_len, e->cfg.latency_ms, 3000};
+-  char err[200];
+-  logf_(e, "connexion SRT à %s:%d…", e->cfg.server_host, e->cfg.server_port);
+-  int rc = srt_connect(&e->srt, &sc, err, sizeof err);
+-  if (rc) {
+-    e->last_error = rc;
+-    logf_(e, "échec : %s", err);
+-    schedule_retry(e);
++  if (!e->connecting) {
++    if (plat_now_us() < e->next_try_us) {
++      if (wait_ms > 0) plat_sleep_us((uint64_t)wait_ms * 1000u);
++      return;
++    }
++    logf_(e, "connexion SRT à %s:%d…", e->cfg.server_host, e->cfg.server_port);
++    /* L'adresse est cherchée une fois, puis seulement après une longue série d'échecs. */
++    if ((!e->server_ip || (e->attempt && e->attempt % 10 == 0)) &&
++        plat_resolve(e->cfg.server_host, &e->server_ip, err, sizeof err) && !e->server_ip) {
++      connect_failed(e, SRT_ERR_NETWORK, err);
++      return;
++    }
++    int rc = srt_connect_start(&e->srt, &sc, e->server_ip, err, sizeof err);
++    if (rc) { connect_failed(e, rc, err); return; }
++    e->connecting = 1;
++  }
++  int rc = srt_connect_step(&e->srt, &sc, err, sizeof err);
++  if (rc == SRT_PENDING) {
++    if (wait_ms > 0) plat_sleep_us((uint64_t)wait_ms * 1000u);
+     return;
+   }
++  if (rc) { connect_failed(e, rc, err); return; }
+   logf_(e, "connecté (chiffrement AES-%d)", e->cfg.key_len * 8);
++  e->connecting = 0;
+   e->connected = 1;
++  e->connected_us = plat_now_us();
+   e->connects++;
+   e->attempt = 0;
+   e->wait_idr = 1;
+@@ -147,7 +227,7 @@ void emitter_source_reset(emitter *e) {
+ }
+ 
+ void emitter_stop(emitter *e) {
+-  if (e->connected) srt_close(&e->srt);
+-  e->connected = 0;
++  if (e->connected || e->connecting) srt_close(&e->srt);
++  e->connected = e->connecting = 0;
+   config_wipe(&e->cfg);
+ }
+diff --git a/emitter/src/emitter.h b/emitter/src/emitter.h
+index df05dc5..b237b59 100644
+--- a/emitter/src/emitter.h
++++ b/emitter/src/emitter.h
+@@ -4,7 +4,11 @@
+  * images, les multiplexe, groupe les paquets TS par 7 (1316 octets) et les envoie.
+  * Reconnexion (docs/SPEC-SOURCE.md §3) : nouvel essai après 1, 2, 4, 8 puis 10 s, et
+  * ensuite toutes les 10 s, sans fin. Après chaque (re)connexion, rien n'est envoyé avant
+- * le prochain IDR ; emitter_wants_keyframe() dit à l'appelant d'en demander un à PBS. */
++ * le prochain IDR ; emitter_wants_keyframe() dit à l'appelant d'en demander un à PBS.
++ * Un silence du réseau (Wi-Fi) ne coupe pas la session : voir SRT_PROBE_US dans srt.h. À la
++ * reprise, on repart aussi sur un IDR, pour ne pas montrer d'image abîmée. Aucune attente :
++ * emitter_tick() rend la main tout de suite, même serveur injoignable (seule la première
++ * recherche DNS d'un nom peut bloquer). */
+ #pragma once
+ #include <stdint.h>
+ 
+@@ -22,8 +26,12 @@ typedef struct {
+   ts_mux mux;
+   uint8_t group[SRT_MAX_PAYLOAD];
+   size_t group_len;
+-  int connected, wait_idr, want_keyframe;
++  int connecting, connected, wait_idr, want_keyframe;
++  uint32_t server_ip;        /* gardée : pas de DNS bloquant pendant une panne */
+   int attempt;               /* échecs consécutifs */
++  uint64_t connected_us, block_log_us, last_idr_us;
++  int silent, stalled;       /* silence ou montée bloquée en cours, déjà notés au journal */
++  uint32_t silence_max_ms, stall_max_ms;   /* l'appelant les remet à 0 */
+   uint64_t next_try_us;
+   uint64_t pts_base_us, last_slot;   /* PTS = 90000 + last_slot * 1500 */
+   uint64_t frames_sent, frames_dropped, idrs_sent, connects, disconnects, b_frames;
+diff --git a/emitter/src/main.c b/emitter/src/main.c
+index 4ca8e52..d634792 100644
+--- a/emitter/src/main.c
++++ b/emitter/src/main.c
+@@ -29,7 +29,7 @@
+ #ifndef PLS_FALLBACK_LOG
+ #define PLS_FALLBACK_LOG "/data/ps4-live-share/emitter.log"
+ #endif
+-#define PLS_VERSION "0.2"
++#define PLS_VERSION "0.3"
+ 
+ static emitter g_em;         /* gros (tampons d'images) : jamais sur la pile */
+ static pbs_reader g_pbs;
+@@ -56,7 +56,14 @@ static void logm(const char *fmt, ...) {
+ 
+ static void on_emitter_log(void *user, const char *msg) { (void)user; logm("srt: %s", msg); }
+ static void on_pbs_log(void *user, const char *msg) { (void)user; logm("pbs: %s", msg); }
+-static void on_pbs_data(void *user, const uint8_t *d, size_t n) { (void)user; emitter_push(&g_em, d, n); }
++static uint64_t g_pbs_last, g_pbs_gap, g_loop_max;   /* µs, remis à 0 à chaque bilan */
++static void on_pbs_data(void *user, const uint8_t *d, size_t n) {
++  (void)user;
++  uint64_t now = plat_now_us();
++  if (g_pbs_last && now - g_pbs_last > g_pbs_gap) g_pbs_gap = now - g_pbs_last;
++  g_pbs_last = now;
++  emitter_push(&g_em, d, n);
++}
+ static void on_pbs_cut(void *user, const char *msg) { (void)user; (void)msg; emitter_source_reset(&g_em); }
+ 
+ static int file_exists(const char *path) {
+@@ -74,6 +81,15 @@ static void stats(const char *what) {
+        (unsigned long long)g_em.disconnects, (unsigned long long)g_em.srt.retransmitted,
+        (unsigned long long)g_pbs.streams, (unsigned long long)g_pbs.busy,
+        (unsigned long long)g_pbs.keyframe_ok, (unsigned long long)g_pbs.keyframe_fail);
++  /* De quel côté est venu un trou ? PBS, cette boucle, l'envoi sur la console ou le réseau. */
++  logm("réseau (session en cours) : silence max %u ms, montée bloquée max %u ms, aller-retour max %u ms, envois bloqués %llu/%llu/%llu (tampon/mémoire/réseau), "
++       "renvois évités %llu, trop tard %llu ; trou PBS max %llu ms, boucle max %llu ms",
++       g_em.silence_max_ms, g_em.stall_max_ms, g_em.srt.rtt_max_us / 1000u, (unsigned long long)g_em.srt.blocked[PLAT_BLOCK_FULL],
++       (unsigned long long)g_em.srt.blocked[PLAT_BLOCK_NOBUFS], (unsigned long long)g_em.srt.blocked[PLAT_BLOCK_NET],
++       (unsigned long long)g_em.srt.resend_skipped, (unsigned long long)g_em.srt.lost_unrecoverable,
++       (unsigned long long)(g_pbs_gap / 1000u), (unsigned long long)(g_loop_max / 1000u));
++  g_em.silence_max_ms = g_em.stall_max_ms = g_em.srt.rtt_max_us = 0;
++  g_pbs_gap = g_loop_max = 0;
+ }
+ 
+ int main(int argc, char **argv) {
+@@ -97,6 +113,7 @@ int main(int argc, char **argv) {
+     logm("attention : impossible d'ouvrir le journal %s (le dossier existe-t-il ?)", cfg.log_file);
+   logm("PS4 Live Share, émetteur %s : PBS %s:%d -> SRT %s:%d (AES-%d, latence %d ms)", PLS_VERSION,
+        cfg.pbs_host, cfg.pbs_port, cfg.server_host, cfg.server_port, cfg.key_len * 8, cfg.latency_ms);
++  logm("heure Unix %lld (pour comparer avec les journaux du PC)", (long long)plat_unix_time());
+   if (cfg.stop_file[0]) remove(cfg.stop_file);   /* un ancien fichier d'arrêt ne doit pas bloquer le départ */
+ 
+   if (emitter_init(&g_em, &cfg, on_emitter_log, NULL)) { config_wipe(&cfg); return 3; }
+@@ -107,7 +124,11 @@ int main(int argc, char **argv) {
+   config_wipe(&cfg);                              /* l'émetteur garde sa propre copie */
+ 
+   uint64_t last_kf = 0, last_check = 0, last_stats = plat_now_us();
++  uint64_t turn = plat_now_us();
+   while (!g_stop) {
++    uint64_t t = plat_now_us();
++    if (t - turn > g_loop_max) g_loop_max = t - turn;
++    turn = t;
+     int streaming = pbs_poll(&g_pbs, 2);
+     emitter_tick(&g_em, 0);
+     uint64_t now = plat_now_us();
+diff --git a/emitter/src/plat.c b/emitter/src/plat.c
+index 61b3f6f..fe24c61 100644
+--- a/emitter/src/plat.c
++++ b/emitter/src/plat.c
+@@ -2,6 +2,7 @@
+ #include "plat.h"
+ 
+ #include <stdio.h>
++#include <stdlib.h>
+ #include <string.h>
+ 
+ #ifdef _WIN32
+@@ -26,7 +27,6 @@ typedef int socklen_t;
+ #include <sys/time.h>
+ #include <time.h>
+ #include <unistd.h>
+-#include <stdlib.h>
+ #if defined(__ORBIS__) || defined(__PS4__) || defined(__FreeBSD__)
+ #include <sys/types.h>
+ #include <sys/sysctl.h>
+@@ -63,6 +63,18 @@ uint64_t plat_now_us(void) {
+ #endif
+ }
+ 
++int64_t plat_unix_time(void) {
++#ifdef _WIN32
++  FILETIME f;
++  GetSystemTimeAsFileTime(&f);
++  return (int64_t)((((uint64_t)f.dwHighDateTime << 32) | f.dwLowDateTime) / 10000000u) - 11644473600;
++#else
++  struct timespec t;
++  clock_gettime(CLOCK_REALTIME, &t);   /* pas time() : import de moins sur la console */
++  return (int64_t)t.tv_sec;
++#endif
++}
++
+ void plat_sleep_us(uint64_t us) {
+ #ifdef _WIN32
+   /* Sleep() a une résolution de ~1 ms une fois timeBeginPeriod(1) actif ; le reste en attente active. */
+@@ -107,6 +119,14 @@ int plat_random(void *buf, size_t len) {
+ #endif
+ }
+ 
++#ifdef PLAT_TEST_HOOKS
++/* Le getaddrinfo du SDK PS4 refuse un port nul (EAI_SERVICE, 9), ce que Windows et Linux acceptent. */
++static int gai_ps4(const char *h, const char *s, const struct addrinfo *hints, struct addrinfo **res) {
++  return s && atoi(s) <= 0 ? 9 : getaddrinfo(h, s, hints, res);
++}
++#define getaddrinfo gai_ps4
++#endif
++
+ static int resolve(const char *host, uint16_t port, int type, struct sockaddr_in *out, char *err, size_t errlen) {
+   struct addrinfo hints, *res = NULL;
+   memset(&hints, 0, sizeof hints);
+@@ -114,7 +134,8 @@ static int resolve(const char *host, uint16_t port, int type, struct sockaddr_in
+   hints.ai_socktype = type;
+   char p[8];
+   snprintf(p, sizeof p, "%u", port);
+-  int rc = getaddrinfo(host, p, &hints, &res);
++  /* Sans port (adresse seule) : rien, et surtout pas "0", que le SDK PS4 refuse. */
++  int rc = getaddrinfo(host, port ? p : NULL, &hints, &res);
+   if (rc || !res) {
+     snprintf(err, errlen, "nom introuvable : %s (code %d)", host, rc);
+     return -1;
+@@ -134,9 +155,26 @@ static void set_nonblock(plat_sock s, int on) {
+ #endif
+ }
+ 
++int plat_resolve(const char *host, uint32_t *ipv4_out, char *err, size_t errlen) {
++  struct sockaddr_in a;
++  if (resolve(host, 0, SOCK_DGRAM, &a, err, errlen)) return -1;
++  *ipv4_out = a.sin_addr.s_addr;
++  return 0;
++}
++
+ plat_sock plat_udp_connect(const char *host, uint16_t port, uint32_t *ipv4_out, char *err, size_t errlen) {
++  uint32_t ip;
++  if (plat_resolve(host, &ip, err, errlen)) return PLAT_BAD_SOCK;
++  if (ipv4_out) *ipv4_out = ip;
++  return plat_udp_connect_ip(ip, port, err, errlen);
++}
++
++plat_sock plat_udp_connect_ip(uint32_t ipv4, uint16_t port, char *err, size_t errlen) {
+   struct sockaddr_in a;
+-  if (resolve(host, port, SOCK_DGRAM, &a, err, errlen)) return PLAT_BAD_SOCK;
++  memset(&a, 0, sizeof a);
++  a.sin_family = AF_INET;
++  a.sin_port = htons(port);
++  a.sin_addr.s_addr = ipv4;
+   plat_sock s = (plat_sock)socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+   if (s == PLAT_BAD_SOCK) { snprintf(err, errlen, "socket UDP : erreur %d", SOCK_ERR); return PLAT_BAD_SOCK; }
+   int buf = 2 << 20;
+@@ -148,7 +186,6 @@ plat_sock plat_udp_connect(const char *host, uint16_t port, uint32_t *ipv4_out,
+     return PLAT_BAD_SOCK;
+   }
+   set_nonblock(s, 1);
+-  if (ipv4_out) *ipv4_out = a.sin_addr.s_addr;   /* ordre réseau */
+   return s;
+ }
+ 
+@@ -188,10 +225,35 @@ static int would_block(void) {
+ #endif
+ }
+ 
++/* Raison passagère d'un envoi ou d'une lecture impossible ; NONE si l'erreur est définitive. */
++static int block_reason(void) {
++#ifdef _WIN32
++  switch (WSAGetLastError()) {
++    case WSAENOBUFS: return PLAT_BLOCK_NOBUFS;
++    case WSAENETDOWN: case WSAENETUNREACH: case WSAEHOSTDOWN: case WSAEHOSTUNREACH: return PLAT_BLOCK_NET;
++  }
++#else
++  switch (errno) {
++    case ENOBUFS: return PLAT_BLOCK_NOBUFS;
++    case ENETDOWN: case ENETUNREACH: case EHOSTDOWN: case EHOSTUNREACH: return PLAT_BLOCK_NET;
++  }
++#endif
++  return would_block() ? PLAT_BLOCK_FULL : PLAT_BLOCK_NONE;
++}
++
++static int g_block;
++int plat_send_block(void) { return g_block; }
++#ifdef PLAT_TEST_HOOKS
++int plat_test_block;
++#endif
++
+ int plat_send(plat_sock s, const void *buf, size_t len) {
++#ifdef PLAT_TEST_HOOKS
++  if (plat_test_block) { g_block = plat_test_block; return 0; }
++#endif
+   int n = (int)send(s, (const char *)buf, (int)len, 0);
+   if (n == (int)len) return n;
+-  if (n < 0 && would_block()) return 0;   /* tampon plein : paquet non envoyé, pas une coupure */
++  if (n < 0 && (g_block = block_reason()) != PLAT_BLOCK_NONE) return 0;   /* paquet non envoyé, pas une coupure */
+   return -1;
+ }
+ 
+@@ -222,7 +284,7 @@ int plat_recv_dgram(plat_sock s, void *buf, size_t len, int timeout_ms) {
+ #ifdef _WIN32
+   if (WSAGetLastError() == WSAEMSGSIZE) return 0;   /* datagramme trop grand : ignoré */
+ #endif
+-  return would_block() ? 0 : -1;         /* ICMP « port fermé » : le serveur ne répond plus */
++  return block_reason() ? 0 : -1;        /* ICMP « port fermé » : le serveur ne répond plus */
+ }
+ 
+ void plat_close(plat_sock s) {
+diff --git a/emitter/src/plat.h b/emitter/src/plat.h
+index 7b6134a..a462e41 100644
+--- a/emitter/src/plat.h
++++ b/emitter/src/plat.h
+@@ -8,19 +8,29 @@
+ #include <stdint.h>
+ 
+ int plat_init(void);                           /* 0 = OK (WSAStartup sous Windows) */
+-uint64_t plat_now_us(void);                    /* horloge monotone, microsecondes */
++uint64_t plat_now_us(void);
++int64_t plat_unix_time(void);     /* heure murale, pour comparer les journaux */                    /* horloge monotone, microsecondes */
+ void plat_sleep_us(uint64_t us);
+ int plat_random(void *buf, size_t len);        /* hasard cryptographique ; 0 = OK */
+ 
+ typedef intptr_t plat_sock;
+ #define PLAT_BAD_SOCK ((plat_sock)-1)
+ 
++/* Nom ou adresse -> IPv4 (ordre réseau). Peut bloquer sur le DNS : à garder en mémoire. */
++int plat_resolve(const char *host, uint32_t *ipv4_out, char *err, size_t errlen);
+ /* UDP « connecté » non bloquant vers host:port. err reçoit un message lisible. */
+ plat_sock plat_udp_connect(const char *host, uint16_t port, uint32_t *ipv4_out, char *err, size_t errlen);
++plat_sock plat_udp_connect_ip(uint32_t ipv4, uint16_t port, char *err, size_t errlen);
+ /* TCP bloquant avec délai (lecture du flux local de PBS). */
+ plat_sock plat_tcp_connect(const char *host, uint16_t port, int timeout_ms, char *err, size_t errlen);
+-/* Taille envoyée ; 0 si le tampon d'envoi est plein (rien n'est parti) ; -1 si erreur. */
++/* Taille envoyée ; 0 si rien n'est parti pour une raison passagère (voir plat_send_block) ;
++ * -1 si erreur. Une interface réseau absente un instant (Wi-Fi décroché) est passagère. */
+ int plat_send(plat_sock s, const void *buf, size_t len);
++enum { PLAT_BLOCK_NONE, PLAT_BLOCK_FULL, PLAT_BLOCK_NOBUFS, PLAT_BLOCK_NET };
++int plat_send_block(void);      /* raison du dernier plat_send() == 0 */
++#ifdef PLAT_TEST_HOOKS
++extern int plat_test_block;     /* tests : simule un envoi bloqué pour cette raison */
++#endif
+ /* TCP : attend au plus timeout_ms ; taille lue, 0 si rien, -1 si erreur ou fermeture. */
+ int plat_recv(plat_sock s, void *buf, size_t len, int timeout_ms);
+ /* UDP : taille lue, 0 si rien (ou datagramme vide), -1 si erreur réseau. */
+diff --git a/emitter/src/srt.c b/emitter/src/srt.c
+index 824d81a..a49bfbe 100644
+--- a/emitter/src/srt.c
++++ b/emitter/src/srt.c
+@@ -26,12 +26,14 @@ static uint32_t get32(const uint8_t *p) {
+ 
+ const char *srt_status_text(int s) {
+   switch (s) {
++    case SRT_PENDING: return "connexion en cours";
+     case SRT_OK: return "OK";
+     case SRT_ERR_NETWORK: return "réseau ou serveur injoignable";
+     case SRT_ERR_REJECTED: return "connexion refusée par le serveur";
+     case SRT_ERR_BADSECRET: return "passphrase refusée";
+     case SRT_ERR_PEER_CLOSED: return "session fermée par le serveur";
+     case SRT_ERR_CONFIG: return "réglages invalides";
++    case SRT_ERR_FORGOTTEN: return "session oubliée par le serveur, qui répond par ailleurs";
+     case SRT_ERR_REKEY: return "clé usée : nouvelle session pour une nouvelle clé";
+     default: return "erreur inconnue";
+   }
+@@ -39,6 +41,29 @@ const char *srt_status_text(int s) {
+ 
+ static uint32_t now_ts(const srt_conn *c) { return (uint32_t)(plat_now_us() - c->start_us); }
+ 
++/* Envoi, en notant les séries de paquets bloqués par le système. */
++static int send_pkt(srt_conn *c, const uint8_t *p, size_t len) {
++  int n = plat_send(c->sock, p, len);
++  srt_block *b = &c->block;
++  if (n == 0) {
++    b->reason = plat_send_block();
++    c->blocked[b->reason & 3]++;
++    c->send_full++;
++    if (!b->packets++) b->since_us = plat_now_us();
++    b->ms = 0;
++  } else if (n > 0 && b->packets && !b->ms) {
++    b->ms = (plat_now_us() - b->since_us) / 1000u + 1u;   /* série finie */
++  }
++  return n;
++}
++
++int srt_take_block(srt_conn *c, srt_block *b) {
++  if (!c->block.ms) return 0;
++  *b = c->block;
++  memset(&c->block, 0, sizeof c->block);
++  return 1;
++}
++
+ static int send_ctl(srt_conn *c, int type, uint32_t info, const uint8_t *body, size_t body_len) {
+   uint8_t p[SRT_HDR + 64];
+   if (body_len > 64) return -1;
+@@ -48,7 +73,7 @@ static int send_ctl(srt_conn *c, int type, uint32_t info, const uint8_t *body, s
+   put32(p + 12, c->peer_id);
+   if (body_len) memcpy(p + SRT_HDR, body, body_len);
+   c->last_tx_us = plat_now_us();
+-  return plat_send(c->sock, p, SRT_HDR + body_len);
++  return send_pkt(c, p, SRT_HDR + body_len);
+ }
+ 
+ /* ---------------------------------------------------------------- poignée de main */
+@@ -56,6 +81,7 @@ typedef struct {
+   uint8_t buf[1024];   /* en-têtes 64 + HSREQ 16 + streamid 4+512 + KM 4+72 = 672 au plus */
+   size_t len;
+ } hs_packet;
++enum { HS_PHASE_INDUCTION = 1, HS_PHASE_CONCLUSION };
+ 
+ static void hs_header(srt_conn *c, hs_packet *h, uint32_t version, uint16_t enc, uint16_t ext,
+                       int32_t type, uint32_t cookie) {
+@@ -92,20 +118,21 @@ static int hs_ext(hs_packet *h, uint16_t type, const uint8_t *data, size_t words
+   return 0;
+ }
+ 
+-/* Attend une réponse de poignée de main du type attendu. Pendant la conclusion, une
+- * réponse d'induction en double (paquet retardé ou renvoyé) est ignorée ; un code de
+- * refus (≥ 1000) est rendu tel quel. */
+-static int wait_handshake(srt_conn *c, hs_packet *out, int timeout_ms, int resend_ms,
+-                          const hs_packet *req, int32_t expect) {
+-  uint64_t deadline = plat_now_us() + (uint64_t)timeout_ms * 1000u;
+-  uint64_t next_send = 0;
+-  while (plat_now_us() < deadline) {
+-    if (plat_now_us() >= next_send) {
+-      if (plat_send(c->sock, req->buf, req->len) < 0) return SRT_ERR_NETWORK;
+-      next_send = plat_now_us() + (uint64_t)resend_ms * 1000u;
+-    }
+-    int n = plat_recv_dgram(c->sock, out->buf, sizeof out->buf, 50);
++/* Envoie (ou renvoie toutes les 250 ms) la demande en cours et lit ce qui est arrivé, sans
++ * attendre. SRT_OK : réponse du type attendu dans out. Pendant la conclusion, une réponse
++ * d'induction en double (paquet retardé ou renvoyé) est ignorée ; un code de refus (≥ 1000)
++ * est rendu tel quel. */
++static int poll_handshake(srt_conn *c, hs_packet *out, int32_t expect) {
++  uint64_t now = plat_now_us();
++  if (now >= c->hs.deadline_us) return SRT_ERR_NETWORK;
++  if (now >= c->hs.next_send_us) {
++    if (plat_send(c->sock, c->hs.req, c->hs.req_len) < 0) return SRT_ERR_NETWORK;
++    c->hs.next_send_us = now + 250000u;
++  }
++  for (;;) {
++    int n = plat_recv_dgram(c->sock, out->buf, sizeof out->buf, 0);
+     if (n < 0) return SRT_ERR_NETWORK;
++    if (n == 0) return SRT_PENDING;
+     if (n >= SRT_HDR + 48 && (out->buf[0] & 0x80) && (get32(out->buf) & 0x7fff0000u) == 0) {
+       int32_t type = (int32_t)get32(out->buf + SRT_HDR + 20);
+       if (type == expect || type >= 1000) {
+@@ -114,23 +141,37 @@ static int wait_handshake(srt_conn *c, hs_packet *out, int timeout_ms, int resen
+       }
+     }
+   }
+-  return SRT_ERR_NETWORK;
+ }
+ 
+-int srt_connect(srt_conn *c, const srt_config *cfg, char *err, size_t errlen) {
+-  memset(c, 0, sizeof *c);
++static void next_phase(srt_conn *c, int phase, const hs_packet *req, int timeout_ms) {
++  c->hs.phase = phase;
++  memcpy(c->hs.req, req->buf, req->len);
++  c->hs.req_len = req->len;
++  c->hs.next_send_us = 0;
++  c->hs.deadline_us = plat_now_us() + (uint64_t)timeout_ms * 1000u;
++}
++
++static int fail_connect(srt_conn *c, int rc) {
++  crypto_wipe(&c->hs, sizeof c->hs);     /* rien de la poignée de main ne reste en mémoire */
++  crypto_wipe(&c->sek, sizeof c->sek);
++  plat_close(c->sock);
+   c->sock = PLAT_BAD_SOCK;
++  return rc;
++}
++
++int srt_connect_start(srt_conn *c, const srt_config *cfg, uint32_t ipv4, char *err, size_t errlen) {
++  memset(c, 0, sizeof *c);
++  c->sock = c->probe = PLAT_BAD_SOCK;
++  c->rtt_us = 100000u;                   /* avant la première mesure */
+   size_t plen = cfg->passphrase ? strlen(cfg->passphrase) : 0;
+   size_t sid_len = cfg->streamid ? strlen(cfg->streamid) : 0;
+   if (plen < 10 || plen > 79) { snprintf(err, errlen, "passphrase absente ou hors de 10 à 79 caractères"); return SRT_ERR_CONFIG; }
+   if (cfg->key_len != 16 && cfg->key_len != 24 && cfg->key_len != 32) { snprintf(err, errlen, "longueur de clé invalide"); return SRT_ERR_CONFIG; }
+   if (sid_len == 0 || sid_len > 512) { snprintf(err, errlen, "streamid absent ou trop long"); return SRT_ERR_CONFIG; }
+-  uint8_t passkey[32], sek[32], wrapped[40], km[16 + 16 + 40], sid[516];
+-  hs_packet req, resp;
+-  aes_ctx kek;
+-  int rc;
+-
+-  c->sock = plat_udp_connect(cfg->host, cfg->port, &c->peer_ip, err, errlen);
++  hs_packet req;
++  c->peer_ip = ipv4;
++  c->peer_port = cfg->port;
++  c->sock = plat_udp_connect_ip(ipv4, cfg->port, err, errlen);
+   if (c->sock == PLAT_BAD_SOCK) return SRT_ERR_NETWORK;
+   c->start_us = plat_now_us();
+   /* L'horodatage part de 0 à la création de la connexion, comme libsrt : MediaMTX (gosrt)
+@@ -155,24 +196,32 @@ int srt_connect(srt_conn *c, const srt_config *cfg, char *err, size_t errlen) {
+ 
+   /* 1. Induction */
+   hs_header(c, &req, 4, 0, 2, HS_INDUCTION, 0);
+-  rc = wait_handshake(c, &resp, cfg->timeout_ms, 250, &req, HS_INDUCTION);
+-  if (rc) { snprintf(err, errlen, "aucune réponse SRT de %s:%u", cfg->host, cfg->port); goto fail; }
+-  const uint8_t *r = resp.buf + SRT_HDR;
++  next_phase(c, HS_PHASE_INDUCTION, &req, cfg->timeout_ms);
++  return SRT_OK;
++}
++
++/* 2. Réponse à l'induction : envoie la conclusion avec HSREQ, KMREQ et streamid. */
++static int send_conclusion(srt_conn *c, const srt_config *cfg, const hs_packet *resp, char *err, size_t errlen) {
++  size_t plen = strlen(cfg->passphrase), sid_len = strlen(cfg->streamid);
++  uint8_t passkey[32], sek[32], wrapped[40], sid[516], *km = c->hs.km;
++  hs_packet req;
++  aes_ctx kek;
++  int rc;
++  const uint8_t *r = resp->buf + SRT_HDR;
+   if (get32(r) != 5 || (get32(r + 4) & 0xffff) != HS_MAGIC || (int32_t)get32(r + 20) != HS_INDUCTION) {
+     snprintf(err, errlen, "réponse d'induction inattendue (version %u)", get32(r));
+     rc = SRT_ERR_REJECTED;
+-    goto fail;
++    goto wipe;
+   }
+   uint32_t cookie = get32(r + 28);
+ 
+-  /* 2. Conclusion avec HSREQ, KMREQ et streamid */
+   if (plat_random(c->salt, 16) || plat_random(sek, (size_t)cfg->key_len)) {
+-    snprintf(err, errlen, "pas de source de hasard"); rc = SRT_ERR_CONFIG; goto fail;
++    snprintf(err, errlen, "pas de source de hasard"); rc = SRT_ERR_CONFIG; goto wipe;
+   }
+   /* Comme libsrt : PBKDF2 sur les 8 derniers octets du sel, 2048 tours */
+   if (pbkdf2_hmac_sha1((const uint8_t *)cfg->passphrase, plen, c->salt + 8, 8, 2048, passkey,
+                        (size_t)cfg->key_len)) {
+-    snprintf(err, errlen, "dérivation de clé impossible"); rc = SRT_ERR_CONFIG; goto fail;
++    snprintf(err, errlen, "dérivation de clé impossible"); rc = SRT_ERR_CONFIG; goto wipe;
+   }
+   aes_init(&kek, passkey, (size_t)cfg->key_len);
+   aes_key_wrap(&kek, sek, (size_t)cfg->key_len, wrapped);
+@@ -181,8 +230,8 @@ int srt_connect(srt_conn *c, const srt_config *cfg, char *err, size_t errlen) {
+   crypto_wipe(sek, sizeof sek);
+   crypto_wipe(&kek, sizeof kek);
+ 
+-  size_t km_len = 16 + 16 + (size_t)cfg->key_len + 8;
+-  memset(km, 0, sizeof km);
++  size_t km_len = c->hs.km_len = 16 + 16 + (size_t)cfg->key_len + 8;
++  memset(km, 0, sizeof c->hs.km);
+   km[0] = 0x12;                          /* S=0, V=1, PT=2 (KM) */
+   km[1] = 0x20; km[2] = 0x29;            /* signature « HAI » */
+   km[3] = 0x01;                          /* KK = clé paire */
+@@ -211,13 +260,26 @@ int srt_connect(srt_conn *c, const srt_config *cfg, char *err, size_t errlen) {
+       hs_ext(&req, EXT_KMREQ, km, km_len / 4)) {
+     snprintf(err, errlen, "poignée de main trop grande");
+     rc = SRT_ERR_CONFIG;
+-    goto fail;
++    goto wipe;
+   }
+ 
+-  rc = wait_handshake(c, &resp, cfg->timeout_ms, 250, &req, HS_CONCLUSION);
++  next_phase(c, HS_PHASE_CONCLUSION, &req, cfg->timeout_ms);
++  rc = SRT_PENDING;
++
++wipe:
++  crypto_wipe(passkey, sizeof passkey);
++  crypto_wipe(sek, sizeof sek);
++  crypto_wipe(wrapped, sizeof wrapped);
++  crypto_wipe(sid, sizeof sid);
++  crypto_wipe(&kek, sizeof kek);
+   crypto_wipe(req.buf, sizeof req.buf);
+-  if (rc) { snprintf(err, errlen, "pas de réponse à la conclusion SRT"); goto fail; }
+-  r = resp.buf + SRT_HDR;
++  return rc;
++}
++
++/* 3. Réponse à la conclusion : refus, ou session établie et chiffrée. */
++static int finish_connect(srt_conn *c, const hs_packet *resp, char *err, size_t errlen) {
++  const uint8_t *r = resp->buf + SRT_HDR;
++  int rc;
+   int32_t type = (int32_t)get32(r + 20);
+   if (type != HS_CONCLUSION) {
+     c->reject_code = (int)type;
+@@ -227,45 +289,46 @@ int srt_connect(srt_conn *c, const srt_config *cfg, char *err, size_t errlen) {
+      * mauvais mot de passe de publication (relevé en test, comme libsrt/ffmpeg). */
+     snprintf(err, errlen, "refus du serveur (code SRT %d) : vérifier SRT_PASSPHRASE et PUBLISH_PASS",
+              (int)type);
+-    goto fail;
++    return rc;
+   }
+   c->peer_id = get32(r + 24);
+   /* Extensions de la réponse : KMRSP doit renvoyer notre clé (sinon : état d'erreur) */
+   int km_ok = 0;
+-  for (size_t i = SRT_HDR + 48; i + 4 <= resp.len;) {
+-    uint32_t h = get32(resp.buf + i);
++  for (size_t i = SRT_HDR + 48; i + 4 <= resp->len;) {
++    uint32_t h = get32(resp->buf + i);
+     size_t words = h & 0xffff, et = h >> 16;
+-    if (i + 4 + words * 4 > resp.len) break;
++    if (i + 4 + words * 4 > resp->len) break;
+     if (et == EXT_KMRSP) {
+       if (words == 1) {
+-        rc = get32(resp.buf + i + 4) == KM_S_BADSECRET ? SRT_ERR_BADSECRET : SRT_ERR_REJECTED;
+-        snprintf(err, errlen, "chiffrement refusé (état KM %u)", get32(resp.buf + i + 4));
+-        goto fail;
++        rc = get32(resp->buf + i + 4) == KM_S_BADSECRET ? SRT_ERR_BADSECRET : SRT_ERR_REJECTED;
++        snprintf(err, errlen, "chiffrement refusé (état KM %u)", get32(resp->buf + i + 4));
++        return rc;
+       }
+-      km_ok = words * 4 == km_len && memcmp(resp.buf + i + 4, km, km_len) == 0;
++      km_ok = words * 4 == c->hs.km_len && memcmp(resp->buf + i + 4, c->hs.km, c->hs.km_len) == 0;
+     }
+     i += 4 + words * 4;
+   }
+-  if (!km_ok) { snprintf(err, errlen, "le serveur n'a pas confirmé le chiffrement"); rc = SRT_ERR_BADSECRET; goto fail; }
++  if (!km_ok) { snprintf(err, errlen, "le serveur n'a pas confirmé le chiffrement"); return SRT_ERR_BADSECRET; }
++  crypto_wipe(&c->hs, sizeof c->hs);
+   c->connected = 1;
+-  c->last_rx_us = c->last_tx_us = plat_now_us();
+-  rc = SRT_OK;
+-  goto wipe;
++  c->acked_seq = c->next_seq;
++  c->last_rx_us = c->last_tx_us = c->acked_us = plat_now_us();
++  return SRT_OK;
++}
+ 
+-fail:
+-  crypto_wipe(&c->sek, sizeof c->sek);
+-  plat_close(c->sock);
+-  c->sock = PLAT_BAD_SOCK;
+-wipe:
+-  /* Rien de la poignée de main ne reste en mémoire (clés, streamid, KM). */
+-  crypto_wipe(passkey, sizeof passkey);
+-  crypto_wipe(sek, sizeof sek);
+-  crypto_wipe(wrapped, sizeof wrapped);
+-  crypto_wipe(km, sizeof km);
+-  crypto_wipe(sid, sizeof sid);
+-  crypto_wipe(&kek, sizeof kek);
+-  crypto_wipe(req.buf, sizeof req.buf);
+-  return rc;
++int srt_connect_step(srt_conn *c, const srt_config *cfg, char *err, size_t errlen) {
++  hs_packet resp;
++  int induction = c->hs.phase == HS_PHASE_INDUCTION;
++  if (!c->hs.phase) { snprintf(err, errlen, "aucune connexion en cours"); return SRT_ERR_CONFIG; }
++  int rc = poll_handshake(c, &resp, induction ? HS_INDUCTION : HS_CONCLUSION);
++  if (rc == SRT_PENDING) return rc;
++  if (rc) {
++    if (induction) snprintf(err, errlen, "aucune réponse SRT de %s:%u", cfg->host, cfg->port);
++    else snprintf(err, errlen, "pas de réponse à la conclusion SRT");
++    return fail_connect(c, rc);
++  }
++  rc = induction ? send_conclusion(c, cfg, &resp, err, errlen) : finish_connect(c, &resp, err, errlen);
++  return rc < 0 ? fail_connect(c, rc) : rc;
+ }
+ 
+ /* ---------------------------------------------------------------- données */
+@@ -293,27 +356,58 @@ int srt_send(srt_conn *c, const uint8_t *payload, size_t len) {
+   s->len = (uint16_t)(SRT_HDR + len);
+   s->seq = seq;
+   s->sent_us = plat_now_us();
++  s->resent_us = 0;
+   s->used = 1;
+   c->last_tx_us = s->sent_us;
+   c->sent++;
+   c->bytes += len;
+-  int n = plat_send(c->sock, p, s->len);
+-  if (n == 0) c->send_full++;           /* tampon plein : le serveur le réclamera par NAK */
++  int n = send_pkt(c, p, s->len);       /* 0 = bloqué : le serveur le réclamera par NAK */
+   return n < 0 ? SRT_ERR_NETWORK : SRT_OK;
+ }
+ 
++/* Renvoi sur demande, sans charger une liaison déjà en difficulté :
++ *   - au-delà de la latence, le serveur a déjà abandonné le paquet (TLPKTDROP) ;
++ *   - réclamé de nouveau avant un aller-retour : le renvoi précédent est encore en route. */
+ static void retransmit(srt_conn *c, uint32_t seq) {
+   srt_slot *s = &c->slots[seq % SRT_REXMIT_SLOTS];
+-  uint64_t max_age = (uint64_t)(c->latency_ms + 1000) * 1000u;
+-  if (!s->used || s->seq != seq || plat_now_us() - s->sent_us > max_age) {
+-    c->lost_unrecoverable++;           /* trop vieux : le serveur le sautera (TLPKTDROP) */
++  uint64_t now = plat_now_us();
++  if (!s->used || s->seq != seq || now - s->sent_us > (uint64_t)c->latency_ms * 1000u) {
++    c->lost_unrecoverable++;
+     return;
+   }
++  if (s->resent_us && now - s->resent_us < c->rtt_us) { c->resend_skipped++; return; }
+   s->pkt[4] |= 0x04;                    /* R : retransmis */
+-  plat_send(c->sock, s->pkt, s->len);
++  s->resent_us = now;
++  send_pkt(c, s->pkt, s->len);
+   c->retransmitted++;
+ }
+ 
++static void close_probe(srt_conn *c) {
++  plat_close(c->probe);
++  c->probe = PLAT_BAD_SOCK;
++  c->probe_answer_us = 0;
++}
++
++/* Le serveur se tait depuis SRT_PROBE_US : vit-il encore ? Une induction (premier paquet,
++ * sans secret) part d'une autre socket toutes les 250 ms, avec un keepalive sur la session.
++ * Vrai si le serveur répond à la sonde mais plus à la session. */
++static int session_forgotten(srt_conn *c, uint64_t now) {
++  if (now >= c->probe_next_us) {
++    hs_packet h;
++    char err[64];
++    uint16_t port = c->peer_port;
++    if (c->probe == PLAT_BAD_SOCK) c->probe = plat_udp_connect_ip(c->peer_ip, port, err, sizeof err);
++    hs_header(c, &h, 4, 0, 2, HS_INDUCTION, 0);
++    if (c->probe != PLAT_BAD_SOCK) plat_send(c->probe, h.buf, h.len);
++    send_ctl(c, CTL_KEEPALIVE, 0, NULL, 0);
++    c->probe_next_us = now + 250000u;
++  }
++  uint8_t p[1500];
++  if (c->probe != PLAT_BAD_SOCK && !c->probe_answer_us && plat_recv_dgram(c->probe, p, sizeof p, 0) >= SRT_HDR + 48)
++    c->probe_answer_us = now;
++  return c->probe_answer_us && now - c->probe_answer_us > SRT_DEAD_US;
++}
++
+ int srt_poll(srt_conn *c, int wait_ms) {
+   if (!c->connected) return SRT_ERR_NETWORK;
+   uint8_t p[1500];
+@@ -324,13 +418,31 @@ int srt_poll(srt_conn *c, int wait_ms) {
+     if (n < 0) return SRT_ERR_NETWORK;
+     if (n == 0) break;
+     if (n < SRT_HDR) continue;
+-    c->last_rx_us = plat_now_us();
++    /* Une poignée de main vient du serveur, pas de la session : elle ne prouve pas sa survie. */
++    if ((get32(p) & 0xffff0000u) == 0x80000000u) continue;
++    uint64_t rx = plat_now_us();
++    if (rx - c->last_rx_us > SRT_SILENCE_US) c->silence_us = rx - c->last_rx_us;
++    c->last_rx_us = rx;
++    if (c->probe != PLAT_BAD_SOCK) close_probe(c);
+     if (!(p[0] & 0x80)) continue;       /* données : un appelant n'en reçoit pas */
+     int type = (int)((get32(p) >> 16) & 0x7fff);
+     switch (type) {
+       case CTL_ACK: {
+         c->acks++;
+         uint32_t ack_no = get32(p + 4);
++        if (n >= SRT_HDR + 4) {
++          uint32_t seq = get32(p + SRT_HDR) & 0x7fffffffu;
++          if (seq != c->acked_seq) {    /* la vidéo arrive : la montée fonctionne */
++            if (rx - c->acked_us > SRT_SILENCE_US) c->stall_us = rx - c->acked_us;
++            c->acked_us = rx;
++            c->acked_seq = seq;
++          }
++        }
++        if (n >= SRT_HDR + 8) {         /* ACK complet : aller-retour mesuré par le serveur */
++          uint32_t rtt = get32(p + SRT_HDR + 4);
++          if (rtt > c->rtt_max_us) c->rtt_max_us = rtt;
++          c->rtt_us = rtt < 20000u ? 20000u : rtt > 500000u ? 500000u : rtt;
++        }
+         if (ack_no) {                   /* 0 = « light ACK », sans réponse attendue */
+           uint8_t body[4] = {0};
+           send_ctl(c, CTL_ACKACK, ack_no, body, 4);
+@@ -362,12 +474,17 @@ int srt_poll(srt_conn *c, int wait_ms) {
+     }
+   }
+   uint64_t now = plat_now_us();
+-  if (now - c->last_rx_us > SRT_PEER_IDLE_US) return SRT_ERR_NETWORK;
+-  if (now - c->last_tx_us > 1000000u) send_ctl(c, CTL_KEEPALIVE, 0, NULL, 0);
++  uint64_t silent = now - c->last_rx_us;
++  if (c->acked_seq == c->next_seq) c->acked_us = now;   /* rien en attente */
++  if (silent > SRT_PEER_IDLE_US) return SRT_ERR_NETWORK;
++  if (silent > SRT_PROBE_US && session_forgotten(c, now)) return SRT_ERR_FORGOTTEN;
++  /* Rien à envoyer (PBS absent) : le serveur renvoie ce keepalive, ce n'est donc pas un silence. */
++  if (now - c->last_tx_us > 300000u) send_ctl(c, CTL_KEEPALIVE, 0, NULL, 0);
+   return SRT_OK;
+ }
+ 
+ void srt_close(srt_conn *c) {
++  close_probe(c);
+   if (c->sock != PLAT_BAD_SOCK) {
+     if (c->connected) {
+       uint8_t body[4] = {0};
+@@ -377,6 +494,7 @@ void srt_close(srt_conn *c) {
+   }
+   c->sock = PLAT_BAD_SOCK;
+   c->connected = 0;
++  crypto_wipe(&c->hs, sizeof c->hs);
+   crypto_wipe(&c->sek, sizeof c->sek);
+   crypto_wipe(c->salt, sizeof c->salt);
+ }
+diff --git a/emitter/src/srt.h b/emitter/src/srt.h
+index 72ea77d..27fd0d0 100644
+--- a/emitter/src/srt.h
++++ b/emitter/src/srt.h
+@@ -6,7 +6,9 @@
+  *     par une clé dérivée de la passphrase (PBKDF2-HMAC-SHA1, 2048 tours) ;
+  *   - envoi de paquets de données (≤ 1316 octets), ACKACK en réponse aux ACK,
+  *     retransmission sur NAK, keepalive, fin de session propre ;
+- *   - détection de coupure : rien reçu du serveur pendant SRT_PEER_IDLE_US.
++ *   - connexion non bloquante : srt_connect_start() puis srt_connect_step() ;
++ *   - détection de coupure : rien reçu du serveur pendant SRT_PEER_IDLE_US, ou session
++ *     oubliée par un serveur qui répond par ailleurs (sonde, voir srt_poll).
+  * Format relevé sur une session réelle ffmpeg/libsrt -> MediaMTX 1.9.3 et sur le
+  * brouillon IETF draft-sharabayko-srt. Pas de renouvellement de clé : à 10 Mb/s la
+  * limite de 2^25 paquets d'une clé est atteinte après ~9 h ; la session se reconnecte
+@@ -21,11 +23,17 @@
+ #define SRT_MAX_PAYLOAD 1316
+ #define SRT_HDR 16
+ #define SRT_REXMIT_SLOTS 4096          /* ~4 s à 10 Mb/s */
+-/* 3 s sans nouvelles du serveur = coupure. MediaMTX (gosrt) ferme de son côté une session
+- * muette depuis ~2 s (SPEC-SOURCE §3, relevé en test) : attendre plus ne ferait qu'allonger
+- * le trou d'image après une micro-coupure. En marche normale le serveur envoie un ACK
+- * toutes les 10 ms. */
+-#define SRT_PEER_IDLE_US 3000000u
++/* Silence du serveur (en marche normale : un ACK toutes les 10 ms environ).
++ * Un Wi-Fi faible se tait couramment 2 à 3 s (test réel du 15/12/2026) puis revient : on
++ * garde la session. Au-delà de SRT_PROBE_US on sonde le serveur par une autre socket. S'il
++ * répond à la sonde mais que la session reste muette SRT_DEAD_US de plus, c'est qu'il l'a
++ * fermée (MediaMTX 1.9.3 le fait après 2 s) : inutile d'attendre. Sinon on patiente jusqu'à
++ * SRT_PEER_IDLE_US, un peu plus que le readTimeout de MediaMTX (10 s) : il refuserait une
++ * nouvelle session tant que l'ancienne n'a pas expiré chez lui. */
++#define SRT_SILENCE_US 1000000u        /* silence noté au journal */
++#define SRT_PROBE_US 2000000u
++#define SRT_DEAD_US 1000000u
++#define SRT_PEER_IDLE_US 10500000u
+ #define SRT_MAX_PACKETS_PER_KEY (1u << 25)
+ 
+ typedef struct {
+@@ -39,12 +47,14 @@ typedef struct {
+ } srt_config;
+ 
+ typedef enum {
++  SRT_PENDING = 1,           /* poignée de main en cours */
+   SRT_OK = 0,
+   SRT_ERR_NETWORK = -1,      /* DNS, socket, serveur muet */
+   SRT_ERR_REJECTED = -2,     /* le serveur refuse (identifiants, déjà publié…) */
+   SRT_ERR_BADSECRET = -3,    /* passphrase refusée par le serveur */
+   SRT_ERR_PEER_CLOSED = -4,  /* le serveur a fermé la session */
+   SRT_ERR_CONFIG = -5,
++  SRT_ERR_FORGOTTEN = -7,    /* le serveur répond mais ne connaît plus la session */
+   SRT_ERR_REKEY = -6,        /* 2^25 paquets avec la même clé : reconnexion pour en changer */
+ } srt_status;
+ 
+@@ -52,13 +62,30 @@ typedef struct {
+   uint8_t pkt[SRT_HDR + SRT_MAX_PAYLOAD];
+   uint16_t len;
+   uint32_t seq;
+-  uint64_t sent_us;
++  uint64_t sent_us, resent_us;
+   int used;
+ } srt_slot;
+ 
++/* Série d'envois bloqués par le système (tampon plein, interface absente…). */
++typedef struct {
++  uint64_t since_us, ms;
++  uint32_t packets;
++  int reason;                /* PLAT_BLOCK_* */
++} srt_block;
++
++typedef struct {             /* poignée de main en cours ; effacée à la fin */
++  int phase;                 /* 0 = aucune */
++  uint8_t req[1024];
++  size_t req_len;
++  uint8_t km[16 + 16 + 40];
++  size_t km_len;
++  uint64_t deadline_us, next_send_us;
++} srt_handshake;
++
+ typedef struct {
+   plat_sock sock;
+   uint32_t peer_ip;          /* ordre réseau */
++  uint16_t peer_port;
+   uint32_t my_id, peer_id;
+   uint32_t next_seq, msgno;
+   uint64_t start_us, last_rx_us, last_tx_us;
+@@ -66,17 +93,32 @@ typedef struct {
+   aes_ctx sek;
+   uint8_t salt[16];
+   int connected;
++  srt_handshake hs;
++  plat_sock probe;           /* sonde pendant un silence */
++  uint64_t probe_next_us, probe_answer_us;
++  uint64_t silence_us;       /* durée du dernier silence terminé ; l'appelant le remet à 0 */
++  uint32_t acked_seq;        /* prochain paquet attendu par le serveur, d'après ses ACK */
++  uint64_t acked_us;         /* dernière fois que ce numéro a avancé, ou que tout était confirmé */
++  uint64_t stall_us;         /* durée de la dernière montée bloquée terminée ; remis à 0 par l'appelant */
++  uint32_t rtt_us;           /* aller-retour mesuré par le serveur (dans ses ACK) */
+   srt_slot slots[SRT_REXMIT_SLOTS];
+   /* statistiques */
+   uint64_t sent, retransmitted, acks, naks, lost_unrecoverable, bytes, send_full;
++  uint64_t resend_skipped;   /* réclamés de nouveau avant un aller-retour : pas renvoyés */
++  uint64_t blocked[4];       /* envois bloqués, par raison PLAT_BLOCK_* */
++  uint32_t rtt_max_us;       /* l'appelant le remet à 0 */
++  srt_block block;           /* série en cours */
+   int reject_code;           /* code de refus SRT reçu (1000+), 0 sinon */
+ } srt_conn;
+ 
+ const char *srt_status_text(int status);
+ 
+-/* Connexion complète (bloquante, au plus cfg->timeout_ms). err : message lisible,
+- * jamais la passphrase ni le streamid. */
+-int srt_connect(srt_conn *c, const srt_config *cfg, char *err, size_t errlen);
++/* Connexion sans attente : start ouvre la socket vers ipv4 (ordre réseau) et envoie la
++ * première demande ; step, à appeler souvent, rend SRT_PENDING, SRT_OK ou une erreur (au plus
++ * tard après 2 x cfg->timeout_ms). cfg doit rester le même d'un appel à l'autre. err : message
++ * lisible, jamais la passphrase ni le streamid. */
++int srt_connect_start(srt_conn *c, const srt_config *cfg, uint32_t ipv4, char *err, size_t errlen);
++int srt_connect_step(srt_conn *c, const srt_config *cfg, char *err, size_t errlen);
+ 
+ /* Chiffre et envoie une charge utile (≤ 1316 octets, en pratique 1 à 7 paquets TS). */
+ int srt_send(srt_conn *c, const uint8_t *payload, size_t len);
+@@ -85,4 +127,7 @@ int srt_send(srt_conn *c, const uint8_t *payload, size_t len);
+  * Renvoie SRT_OK ou une erreur qui impose de se reconnecter. */
+ int srt_poll(srt_conn *c, int wait_ms);
+ 
++/* Une série d'envois bloqués vient de finir ? 1 et *b rempli, une fois par série. */
++int srt_take_block(srt_conn *c, srt_block *b);
++
+ void srt_close(srt_conn *c);   /* envoie la fin de session puis ferme */
+diff --git a/emitter/tests/mesure_pc.py b/emitter/tests/mesure_pc.py
+index ef08a16..c68ec63 100644
+--- a/emitter/tests/mesure_pc.py
++++ b/emitter/tests/mesure_pc.py
+@@ -69,7 +69,7 @@ def main() -> int:
+     exe = e2e.build()
+     sec = {k: t.rnd(n) for k, n in (("PUBLISH_PASS", 24), ("VIEWER_TOKEN", 24),
+                                      ("SRT_PASSPHRASE", 32), ("SRT_READ_PASSPHRASE", 32))}
+-    server = t.Server(Path(a.mediamtx), t.write_mtx_config(sec))
++    server = t.Server(Path(a.mediamtx), t.write_mtx_config(sec, Path(a.mediamtx)))
+     pbs = FakePBS(src, PBS_PORT)
+     samples = []
+     try:
+diff --git a/emitter/tests/run_all.py b/emitter/tests/run_all.py
+index 6ca54f5..7e1240d 100644
+--- a/emitter/tests/run_all.py
++++ b/emitter/tests/run_all.py
+@@ -49,11 +49,18 @@ def main():
+     else:
+         print("\n(compilation PS4 non lancée : PS4_SDK_SRC = dossier des sources du SDK ps4-payload-dev, et clang MSYS2)")
+     mtx = sys.argv[1] if len(sys.argv) > 1 else os.environ.get("MEDIAMTX", "")
++    exe = BUILD / "test_reactif.exe"
++    src = [str(f) for f in sorted((EMITTER / "src").glob("*.c")) if f.name not in ("main.c", "pbs.c")]
++    built = subprocess.run([str(GCC), "-std=c11", "-O2", "-Wall", "-Wextra", "-Wpedantic", "-Werror", "-DPLAT_TEST_HOOKS",
++                            str(HERE / "test_reactif.c"), *src, "-lws2_32", "-lbcrypt", "-lwinmm", "-o", str(exe)],
++                           env=env).returncode == 0
++    results.append(built and run("Réactivité, renvois et envois bloqués", [str(exe)], env))
+     if mtx:
+         results.append(run("SRT contre MediaMTX", [sys.executable, str(HERE / "test_srt_mediamtx.py"), mtx]))
+         results.append(run("Interopérabilité avec ffmpeg/libsrt", [sys.executable, str(HERE / "test_srt_interop.py"), mtx]))
+         results.append(run("Programme complet avec faux PBS", [sys.executable, str(HERE / "test_pbs_e2e.py"), mtx]))
+         results.append(run("Coupures et réseau dégradé", [sys.executable, str(HERE / "test_reseau.py"), mtx]))
++        results.append(run("Silences du Wi-Fi", [sys.executable, str(HERE / "test_coupures.py"), mtx]))
+     else:
+         print("\n(SRT contre MediaMTX non lancé : donne le chemin de mediamtx.exe)")
+     failed = results.count(False)
+diff --git a/emitter/tests/send_file.c b/emitter/tests/send_file.c
+index ba1d5ef..b15f7cc 100644
+--- a/emitter/tests/send_file.c
++++ b/emitter/tests/send_file.c
+@@ -65,6 +65,9 @@ int main(int argc, char **argv) {
+ 
+   if (emitter_init(&g_e, &cfg, on_log, NULL)) return 3;
+   config_wipe(&cfg);
++  /* Un fichier ne sait pas fournir d'image clé sur demande, contrairement à PBS : on attend la
++   * fin du premier essai de connexion (non bloquante) pour ne pas perdre son premier IDR. */
++  while (!g_e.connected && !g_e.attempt) emitter_tick(&g_e, 1);
+   uint64_t t0 = plat_now_us(), frame = 0, keyframe_requests = 0;
+   size_t pos = 0;
+   while (plat_now_us() - t0 < (uint64_t)(seconds * 1e6)) {
+diff --git a/emitter/tests/test_coupures.py b/emitter/tests/test_coupures.py
+new file mode 100644
+index 0000000..355b9fa
+--- /dev/null
++++ b/emitter/tests/test_coupures.py
+@@ -0,0 +1,170 @@
++#!/usr/bin/env python3
++"""Coupures Wi-Fi comme celles du test réel du 15/12/2026 (silences de 2 à 10 s), avec le programme
++complet : faux PBS -> ps4-live-share.exe -> NetSim -> MediaMTX.
++
++  A. silence total de 3,5 s ; B. montée seule coupée 3,5 s (la console reçoit encore) ;
++  C. silence de 7 s : la session doit survivre, sans reconnexion, et l'image revenir vite ;
++  D. coupure de 14 s : une seule coupure de session, retour en moins de 15 s (SPEC-SOURCE §5) ;
++  E. serveur redémarré pendant une coupure : session morte reconnue vite, sans attendre 10 s ;
++  F. Wi-Fi qui se dégrade puis se tait 2,5 s, dix fois de suite ;
++  G. liaison lente (120 ms par sens, 3 % de pertes) : peu de renvois en double.
++Avec MediaMTX 1.9.3, qui ferme après 2 s, A à C et F vérifient la reconnexion rapide.
++Le lecteur RTSP reste ouvert pendant A : il doit survivre avec MediaMTX >= 1.22.
++Essais sur Windows : ils ne disent rien du comportement sur la console.
++Usage : python test_coupures.py chemin\\mediamtx.exe"""
++import re
++import subprocess
++import sys
++import time
++from pathlib import Path
++
++sys.path.insert(0, str(Path(__file__).resolve().parent))
++import test_reseau as r  # noqa: E402
++
++t, e2e, check = r.t, r.e2e, r.check
++t.WORK = e2e.BUILD / "mtx_coupures"
++
++
++def main() -> int:
++    mtx = Path(sys.argv[1])
++    new = t.mtx_version(mtx) >= (1, 22)
++    src = e2e.BUILD / "ref" / "spec.h264"
++    t.WORK.mkdir(parents=True, exist_ok=True)
++    exe = e2e.build()
++    ref = set(t.framemd5(src))
++    sec = {k: t.rnd(n) for k, n in (("PUBLISH_PASS", 24), ("VIEWER_TOKEN", 24),
++                                     ("SRT_PASSPHRASE", 32), ("SRT_READ_PASSPHRASE", 32))}
++    server = t.Server(mtx, t.write_mtx_config(sec, mtx))
++    rtsp = f"rtsp://127.0.0.1:{t.RTSP_PORT}/live"
++    net = r.NetSim(r.PROXY_PORT, t.SRT_PORT)
++    net.start()
++    prog = stop = None
++    pbs = r.FakePBS(src, r.PBS_PORT)
++    try:
++        server.start()
++        pbs.start()
++        ini, stop = r.write_ini("coupures", sec, extra="SRT_LATENCY_MS=500\n")
++        prog = e2e.Prog(exe, ini, "coupures")
++        check(e2e.wait_for(lambda: "is publishing to path 'live'" in server.text(), 10), "publication établie")
++        time.sleep(3)
++        cuts = lambda: prog.text().count("coupure :")
++        conns = lambda: prog.text().count("srt: connecté")
++
++        def flowing(limit: float) -> float:
++            """Temps avant que MediaMTX rende de nouveau 30 images au lecteur."""
++            t0 = time.monotonic()
++            while time.monotonic() - t0 < limit:
++                rec = t.WORK / "sonde.ts"
++                p = t.record(rtsp, rec, 0.5)
++                try:
++                    err = p.communicate(timeout=6)[1]      # vide aussi stderr : sinon ffmpeg peut se figer
++                except subprocess.TimeoutExpired:
++                    p.kill()
++                    err = p.communicate()[1]
++                    print(f"      (lecteur de contrôle figé, relancé : {err[-300:]!r})", flush=True)
++                if rec.is_file() and rec.stat().st_size > 60000:
++                    rec.unlink()
++                    return time.monotonic() - t0
++                time.sleep(0.1)
++            return 999.0
++
++        for name, secs, up_only in (("A. silence total de 3,5 s", 3.5, False), ("B. montée seule coupée 3,5 s", 3.5, True),
++                                    ("C. silence total de 7 s", 7.0, False)):
++            print(f"\n{name}", flush=True)
++            k0, c0 = cuts(), conns()
++            rp = t.record(rtsp, t.WORK / "pendant.ts", 12) if name[0] == "A" else None
++            if rp:
++                time.sleep(2)
++            net.cut_up, net.cut_down = True, not up_only
++            time.sleep(secs)
++            net.cut_up = net.cut_down = False
++            dt = flowing(12)
++            if new:
++                check(cuts() == k0 and conns() == c0, f"session gardée, sans reconnexion (coupures {cuts() - k0})")
++                check(dt <= 3.5, f"image revenue {dt:.1f} s après le réseau")
++            else:
++                check(conns() - c0 <= 2 and dt <= 8, f"reconnexion seule, image revenue {dt:.1f} s après le réseau")
++            if rp:
++                rp.wait(timeout=60)
++                got = t.framemd5(t.WORK / "pendant.ts")
++                tail = sum(g in ref for g in got[-120:])
++                if new:
++                    check(len(got) >= 300 and tail >= 118, f"lecteur resté ouvert : {len(got)} images, {tail} intactes sur les 120 dernières")
++            errs, n, ok = r.clean_record(rtsp, "apres_" + name[0], 5, ref)
++            check(errs == "" and n >= 240 and ok, f"flux intact ensuite ({n} images)")
++            time.sleep(1)
++
++        print("\nC2. coupure de 10 s, le cas exact de SPEC-SOURCE §5", flush=True)
++        k0 = cuts()
++        net.cut_up = net.cut_down = True
++        time.sleep(10)
++        net.cut_up = net.cut_down = False
++        dt = flowing(25)
++        check(cuts() - k0 <= 1 and dt < 15, f"image revenue {dt:.1f} s après le réseau ({cuts() - k0} coupure de session)")
++        errs, n, ok = r.clean_record(rtsp, "apres_C2", 5, ref)
++        check(errs == "" and n >= 240 and ok, f"flux intact ensuite ({n} images)")
++
++        print("\nD. coupure de 14 s", flush=True)
++        k0 = cuts()
++        net.cut_up = net.cut_down = True
++        time.sleep(14)
++        net.cut_up = net.cut_down = False
++        dt = flowing(25)
++        check(cuts() - k0 == 1 and dt < 15, f"une seule coupure de session, image revenue {dt:.1f} s après le réseau")
++        errs, n, ok = r.clean_record(rtsp, "apres_D", 5, ref)
++        check(errs == "" and n >= 240 and ok, f"flux intact ensuite ({n} images)")
++
++        print("\nE. serveur redémarré pendant une coupure de 2,5 s", flush=True)
++        net.cut_up = net.cut_down = True
++        server.stop()
++        server.start()
++        time.sleep(2.5)
++        net.cut_up = net.cut_down = False
++        dt = flowing(25)
++        check("session oubliée" in prog.text(), "session morte reconnue grâce à la sonde")
++        check(dt <= 6, f"session morte reconnue, image revenue {dt:.1f} s après le réseau")
++
++        print("\nF. dix dégradations suivies d'un silence de 2,5 s", flush=True)
++        time.sleep(3)
++        k0, s0 = cuts(), prog.text().count("rétablie après")
++        for _ in range(10):
++            net.delay_ms, net.jitter_ms, net.loss = 150, 60, 0.10
++            time.sleep(1.5)
++            net.cut_up = True
++            time.sleep(2.5)
++            net.reset()
++            time.sleep(5)
++        dt = flowing(12)
++        check((cuts() == k0) if new else cuts() - k0 <= 10, f"{cuts() - k0} coupure(s) de session sur 10 silences")
++        if new:
++            check(prog.text().count("rétablie après") - s0 >= 10, "les 10 silences sont notés au journal")
++        errs, n, ok = r.clean_record(rtsp, "apres_F", 5, ref)
++        check(dt <= 8 and errs == "" and n >= 240 and ok, f"flux intact ensuite ({n} images)")
++
++        print("\nG. liaison lente : 120 ms par sens, 3 % de pertes, 20 s", flush=True)
++        re0, d0, k0 = re.compile(r"retransmis (\d+)"), net.stats["dropped"], cuts()
++        prog.stop(stop)
++        ini, stop = r.write_ini("lente", sec, extra="SRT_LATENCY_MS=500\n")
++        net.delay_ms, net.loss = 120, 0.03
++        prog = e2e.Prog(exe, ini, "lente")
++        time.sleep(20)
++        dropped = (net.stats["dropped"] - d0)
++        code = prog.stop(stop)
++        net.reset()
++        rex = int(re0.findall(prog.text())[-1])
++        check(code == 0 and rex <= 1.5 * dropped, f"{rex} renvois pour {dropped} paquets perdus (au plus 1,5 par perte)")
++        check(not any(sec[k] in prog.text() for k in ("PUBLISH_PASS", "SRT_PASSPHRASE")), "aucun secret dans le journal")
++    finally:
++        if prog and prog.p.poll() is None:
++            prog.stop(stop)
++        pbs.stop()
++        net.stop()
++        server.stop()
++        for f in list(t.WORK.glob("*.ini")) + [t.WORK / "mediamtx.yml"]:
++            f.unlink(missing_ok=True)
++    print(f"\nRésultat : {'aucun échec' if not t.fails else str(t.fails) + ' échec(s)'}.")
++    return 1 if t.fails else 0
++
++
++if __name__ == "__main__":
++    sys.exit(main())
+diff --git a/emitter/tests/test_pbs_e2e.py b/emitter/tests/test_pbs_e2e.py
+index 3e24f62..12503a1 100644
+--- a/emitter/tests/test_pbs_e2e.py
++++ b/emitter/tests/test_pbs_e2e.py
+@@ -129,7 +129,7 @@ def main() -> int:
+     ref_set = set(ref_md5)
+     sec = {k: t.rnd(n) for k, n in (("PUBLISH_PASS", 24), ("VIEWER_TOKEN", 24),
+                                      ("SRT_PASSPHRASE", 32), ("SRT_READ_PASSPHRASE", 32))}
+-    server = t.Server(mtx, t.write_mtx_config(sec))
++    server = t.Server(mtx, t.write_mtx_config(sec, mtx))
+     rtsp = f"rtsp://127.0.0.1:{t.RTSP_PORT}/live"
+     logs: list[str] = []
+     try:
+diff --git a/emitter/tests/test_reactif.c b/emitter/tests/test_reactif.c
+new file mode 100644
+index 0000000..be909d4
+--- /dev/null
++++ b/emitter/tests/test_reactif.c
+@@ -0,0 +1,151 @@
++/* L'émetteur ne doit jamais se figer, ni charger une liaison en difficulté de renvois inutiles.
++ * Vraies sockets UDP locales ; le « serveur » est tenu par le test.
++ *   1. serveur muet : emitter_tick() rend la main vite pendant la poignée de main ;
++ *   2. même paquet réclamé deux fois coup sur coup : renvoyé une seule fois, puis de nouveau
++ *      après un aller-retour ;
++ *   3. paquet plus vieux que la latence : jamais renvoyé (le serveur l'a déjà abandonné). */
++#include <stdio.h>
++#include <string.h>
++
++#include "../src/emitter.h"
++#ifdef _WIN32
++#include <winsock2.h>
++#include <windows.h>
++#endif
++
++static int fails;
++static void check(int ok, const char *msg, double v) {
++  printf("  %s %s (%.1f)\n", ok ? "[OK]    " : "[ECHEC] ", msg, v);
++  if (!ok) fails++;
++}
++static void quiet(void *u, const char *m) { (void)u; (void)m; }
++
++static SOCKET server(uint16_t *port) {
++  SOCKET s = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
++  struct sockaddr_in a = {0};
++  a.sin_family = AF_INET;
++  a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
++  bind(s, (struct sockaddr *)&a, sizeof a);
++  int l = sizeof a;
++  getsockname(s, (struct sockaddr *)&a, &l);
++  *port = ntohs(a.sin_port);
++  u_long nb = 1;
++  ioctlsocket(s, FIONBIO, &nb);
++  return s;
++}
++
++static int drain(SOCKET s, struct sockaddr_in *from) {
++  char b[2048];
++  int n = 0, l = sizeof *from;
++  Sleep(5);
++  while (recvfrom(s, b, sizeof b, 0, (struct sockaddr *)from, &l) > 0) n += !(b[0] & 0x80);   /* vidéo seulement */
++  return n;
++}
++
++static void nak(SOCKET s, const struct sockaddr_in *to, uint32_t seq) {
++  uint8_t p[20] = {0x80, 0x03};
++  p[16] = (uint8_t)(seq >> 24); p[17] = (uint8_t)(seq >> 16); p[18] = (uint8_t)(seq >> 8); p[19] = (uint8_t)seq;
++  sendto(s, (char *)p, sizeof p, 0, (const struct sockaddr *)to, sizeof *to);
++  Sleep(5);
++}
++
++static emitter e;
++static srt_conn c;
++
++int main(void) {
++  timeBeginPeriod(1);
++  plat_init();
++  uint16_t port;
++  SOCKET s = server(&port);
++
++  char e1[100] = "";
++  uint32_t ip = 0;
++  check(plat_resolve("127.0.0.1", &ip, e1, sizeof e1) == 0 && ip == htonl(INADDR_LOOPBACK),
++        "adresse du serveur lue avec les règles de la console", 0);
++
++  emitter_config cfg = {0};
++  snprintf(cfg.server_host, sizeof cfg.server_host, "127.0.0.1");
++  snprintf(cfg.srt_passphrase, sizeof cfg.srt_passphrase, "passphrase-de-test");
++  snprintf(cfg.streamid, sizeof cfg.streamid, "publish:live:ps4:test");
++  cfg.server_port = port; cfg.key_len = 16; cfg.latency_ms = 500;
++  emitter_init(&e, &cfg, quiet, NULL);
++  uint64_t t0 = plat_now_us(), worst = 0;
++  while (plat_now_us() - t0 < 5000000u) {
++    uint64_t a = plat_now_us();
++    emitter_tick(&e, 2);
++    uint64_t d = plat_now_us() - a;
++    if (d > worst) worst = d;
++  }
++  check(worst < 60000, "serveur muet : emitter_tick au pire, en ms (moins de 60)", (double)worst / 1000);
++  check(e.attempt >= 1, "l'essai sans réponse est bien abandonné puis replanifié", e.attempt);
++  emitter_stop(&e);
++
++  char err[100];
++  struct sockaddr_in from;
++  uint8_t data[1316] = {0x47};
++  drain(s, &from);
++  c.sock = plat_udp_connect("127.0.0.1", port, &c.peer_ip, err, sizeof err);
++  c.probe = PLAT_BAD_SOCK; c.rtt_us = 100000;
++  c.connected = 1; c.latency_ms = 300; c.msgno = 1; c.next_seq = 1000;
++  c.start_us = c.last_rx_us = c.last_tx_us = plat_now_us();
++  aes_init(&c.sek, (const uint8_t *)"0123456789abcdef", 16);
++  srt_send(&c, data, sizeof data);
++  check(drain(s, &from) == 1, "paquet envoyé", 1);
++  nak(s, &from, 1000); srt_poll(&c, 0);
++  nak(s, &from, 1000); srt_poll(&c, 0);
++  int n = drain(s, &from);
++  check(n == 1, "réclamé deux fois en moins d'un aller-retour : renvois", n);
++  Sleep(150);
++  nak(s, &from, 1000); srt_poll(&c, 0);
++  n = drain(s, &from);
++  check(n == 1, "réclamé encore après un aller-retour : renvois", n);
++  Sleep(250);
++  nak(s, &from, 1000); srt_poll(&c, 0);
++  n = drain(s, &from);
++  check(n == 0, "plus vieux que la latence : renvois", n);
++  check(c.lost_unrecoverable == 1, "compté comme trop tard", (double)c.lost_unrecoverable);
++
++  /* Serveur redémarré : il répond aux poignées de main mais ignore la session. */
++  uint8_t hs[64] = {0x80};
++  hs[SRT_HDR + 23] = 1;
++  c.last_rx_us = plat_now_us() - 1500000u;
++  sendto(s, (char *)hs, sizeof hs, 0, (struct sockaddr *)&from, sizeof from);
++  Sleep(5);
++  srt_poll(&c, 0);
++  check(plat_now_us() - c.last_rx_us > 1400000u, "une réponse de poignée de main ne prouve pas que la session vit", 0);
++  c.last_rx_us = plat_now_us();
++
++  /* Envoi bloqué par le système (Wi-Fi de la console) : compté, daté, jamais une coupure. */
++  srt_block b;
++  plat_test_block = PLAT_BLOCK_NOBUFS;
++  int rc = 0;
++  for (int i = 0; i < 30; ++i) { rc |= srt_send(&c, data, sizeof data); Sleep(10); }
++  check(rc == SRT_OK && c.blocked[PLAT_BLOCK_NOBUFS] == 30, "envois bloqués comptés, sans erreur", (double)c.blocked[PLAT_BLOCK_NOBUFS]);
++  check(!srt_take_block(&c, &b), "série encore en cours : rien à signaler", 0);
++  plat_test_block = 0;
++  srt_send(&c, data, sizeof data);
++  int got = srt_take_block(&c, &b);
++  check(got && b.packets == 30 && b.reason == PLAT_BLOCK_NOBUFS && b.ms >= 290 && b.ms < 700,
++        "série finie : durée en ms", (double)b.ms);
++  check(!srt_take_block(&c, &b), "signalée une seule fois", 0);
++  plat_test_block = PLAT_BLOCK_NET;
++  check(srt_send(&c, data, sizeof data) == SRT_OK, "interface réseau absente un instant : pas une coupure", 0);
++  plat_test_block = 0;
++
++  /* Après un silence : une image clé assez récente sera récupérée par renvoi, la suite est donc
++   * bonne et rien n'est jeté. Plus ancienne que la latence, elle est perdue : on en attend une. */
++  for (int vieux = 0; vieux < 2; ++vieux) {
++    e.srt = c;
++    e.cfg.latency_ms = e.srt.latency_ms = 500;
++    e.srt.rtt_us = 60000;
++    e.connected = 1; e.wait_idr = e.want_keyframe = 0;
++    e.srt.last_rx_us = e.srt.last_tx_us = e.srt.acked_us = plat_now_us();
++    e.srt.silence_us = 1200000;
++    e.last_idr_us = plat_now_us() - (vieux ? 900000u : 150000u);
++    emitter_tick(&e, 0);
++    check(e.wait_idr == vieux, vieux ? "silence, image clé trop vieille : on en attend une autre"
++                                     : "silence, image clé récente : aucune image jetée", e.wait_idr);
++  }
++  printf("\nRésultat : %s.\n", fails ? "ECHEC" : "aucun échec");
++  return fails;
++}
+diff --git a/emitter/tests/test_reseau.py b/emitter/tests/test_reseau.py
+index 9c9f5e3..ae6e8b0 100644
+--- a/emitter/tests/test_reseau.py
++++ b/emitter/tests/test_reseau.py
+@@ -10,7 +10,7 @@ comme une ligne saturée.
+ Scénarios :
+   1. coupure de 2 s : MediaMTX (gosrt) ferme de lui-même une session muette depuis ~2 s,
+      l'émetteur doit donc se reconnecter seul, vite, et le flux repartir sans erreur ;
+-  2. coupure de 12 s : coupure détectée après 3 s de silence, nouveaux essais, reconnexion seule une fois le
++  2. coupure de 12 s : coupure détectée après 10,5 s de silence, nouveaux essais, reconnexion seule une fois le
+      réseau revenu, publication reprise, image clé demandée ;
+   3. réseau ordinaire 20 s (1 % de pertes par sens, 10 ± 5 ms) : pas de coupure, aucune
+      image manquante ni abîmée ; 3b, très dégradé (5 % par sens, 1 % de doublons,
+@@ -56,9 +56,8 @@ class NetSim(threading.Thread):
+         super().__init__(daemon=True)
+         self.a = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+         self.a.bind(("127.0.0.1", listen))
+-        self.b = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+-        self.b.connect(("127.0.0.1", target))
+-        self.peer = None
++        self.target = target
++        self.out: dict = {}      # adresse du client -> sa socket vers le serveur, comme une box
+         self.running = True
+         self.rng = random.Random(4242)
+         self.lock = threading.Lock()
+@@ -68,7 +67,7 @@ class NetSim(threading.Thread):
+         self.stats = dict(up=0, down=0, dropped=0, duplicated=0, throttled=0)
+ 
+     def reset(self) -> None:
+-        self.cut = False
++        self.cut = self.cut_up = self.cut_down = False   # les deux sens, ou un seul
+         self.loss = 0.0
+         self.dup = 0.0
+         self.delay_ms = 0.0
+@@ -79,27 +78,27 @@ class NetSim(threading.Thread):
+         self.backlog = 0.0
+         self.t_last = time.monotonic()
+ 
+-    def _emit(self, up: bool, d: bytes) -> None:
++    def _emit(self, up: bool, d: bytes, peer) -> None:
+         try:
+             if up:
+-                self.b.send(d)
+-            elif self.peer:
+-                self.a.sendto(d, self.peer)
++                self.out[peer].send(d)
++            else:
++                self.a.sendto(d, peer)
+         except OSError:
+             pass
+ 
+-    def _schedule(self, up: bool, d: bytes, extra_s: float = 0.0) -> None:
++    def _schedule(self, up: bool, d: bytes, peer, extra_s: float = 0.0) -> None:
+         delay = max(0.0, self.delay_ms + self.rng.uniform(-self.jitter_ms, self.jitter_ms)) / 1000 + extra_s
+         if delay <= 0:
+-            self._emit(up, d)
++            self._emit(up, d, peer)
+             return
+         with self.lock:
+             self.seq += 1
+-            heapq.heappush(self.queue, (time.monotonic() + delay, self.seq, up, d))
++            heapq.heappush(self.queue, (time.monotonic() + delay, self.seq, up, d, peer))
+ 
+-    def _handle(self, up: bool, d: bytes) -> None:
++    def _handle(self, up: bool, d: bytes, peer) -> None:
+         self.stats["up" if up else "down"] += 1
+-        if self.cut or self.rng.random() < self.loss:
++        if self.cut or (self.cut_up if up else self.cut_down) or self.rng.random() < self.loss:
+             self.stats["dropped"] += 1
+             return
+         extra = 0.0
+@@ -113,37 +112,41 @@ class NetSim(threading.Thread):
+                 return
+             self.backlog += len(d)
+             extra = self.backlog * 8 / self.rate_bps
+-        self._schedule(up, d, extra)
++        self._schedule(up, d, peer, extra)
+         if self.rng.random() < self.dup:
+             self.stats["duplicated"] += 1
+-            self._schedule(up, d, extra + 0.001)
++            self._schedule(up, d, peer, extra + 0.001)
+ 
+     def run(self) -> None:
+         while self.running:
+             with self.lock:
+                 wait = 0.05 if not self.queue else max(0.0, min(0.05, self.queue[0][0] - time.monotonic()))
+-            r, _, _ = select.select([self.a, self.b], [], [], wait)
++            r, _, _ = select.select([self.a, *self.out.values()], [], [], wait)
+             for s in r:
+                 try:
+                     d, addr = s.recvfrom(2048)
+                 except OSError:
+                     continue
+                 if s is self.a:
+-                    self.peer = addr
+-                self._handle(s is self.a, d)
++                    if addr not in self.out:
++                        o = self.out[addr] = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
++                        o.connect(("127.0.0.1", self.target))
++                    self._handle(True, d, addr)
++                else:
++                    self._handle(False, d, next(a for a, o in self.out.items() if o is s))
+             now = time.monotonic()
+             due = []
+             with self.lock:
+                 while self.queue and self.queue[0][0] <= now:
+                     due.append(heapq.heappop(self.queue))
+-            for _, _, up, d in due:
+-                self._emit(up, d)
++            for _, _, up, d, peer in due:
++                self._emit(up, d, peer)
+ 
+     def stop(self) -> None:
+         self.running = False
+         self.join(timeout=2)
+-        self.a.close()
+-        self.b.close()
++        for s in (self.a, *self.out.values()):
++            s.close()
+ 
+ 
+ def write_ini(name: str, sec: dict, host: str = "127.0.0.1", port: int = PROXY_PORT,
+@@ -164,6 +167,7 @@ def degrade(net: NetSim, prog, rtsp: str, ref_set: set, name: str, loss: float,
+     net.loss, net.dup, net.delay_ms, net.jitter_ms = loss, dup, delay, jitter
+     time.sleep(2)
+     rec = t.WORK / f"rec_{name}.ts"
++    rec.unlink(missing_ok=True)          # ne jamais juger l'enregistrement d'un essai précédent
+     rp = t.record(rtsp, rec, 15)
+     rp.wait(timeout=45)
+     got = t.framemd5(rec)
+@@ -186,6 +190,7 @@ def degrade(net: NetSim, prog, rtsp: str, ref_set: set, name: str, loss: float,
+ 
+ def clean_record(rtsp: str, name: str, seconds: float, ref_set: set) -> tuple[str, int, bool]:
+     rec = t.WORK / f"rec_{name}.ts"
++    rec.unlink(missing_ok=True)          # ne jamais juger l'enregistrement d'un essai précédent
+     rp = t.record(rtsp, rec, seconds)
+     rp.wait(timeout=seconds + 30)
+     got = t.framemd5(rec)
+@@ -204,7 +209,7 @@ def main() -> int:
+     ref_set = set(t.framemd5(src))
+     sec = {k: t.rnd(n) for k, n in (("PUBLISH_PASS", 24), ("VIEWER_TOKEN", 24),
+                                      ("SRT_PASSPHRASE", 32), ("SRT_READ_PASSPHRASE", 32))}
+-    server = t.Server(mtx, t.write_mtx_config(sec))
++    server = t.Server(mtx, t.write_mtx_config(sec, mtx))
+     rtsp = f"rtsp://127.0.0.1:{t.RTSP_PORT}/live"
+     net = NetSim(PROXY_PORT, t.SRT_PORT)
+     net.start()
+@@ -238,9 +243,9 @@ def main() -> int:
+         r0 = prog.text().count("nouvel essai dans")
+         tcut = time.monotonic()
+         net.cut = True
+-        ok = e2e.wait_for(lambda: prog.text().count("coupure :") > k0, 8)
+-        check(ok and 2.5 <= time.monotonic() - tcut <= 4.5,
+-              f"coupure détectée par l'émetteur après {time.monotonic() - tcut:.1f} s de silence (seuil 3 s)")
++        ok = e2e.wait_for(lambda: prog.text().count("coupure :") > k0, 13)
++        check(ok and 9.5 <= time.monotonic() - tcut <= 12,
++              f"coupure détectée par l'émetteur après {time.monotonic() - tcut:.1f} s de silence (seuil 10,5 s)")
+         time.sleep(max(0.0, 12 - (time.monotonic() - tcut)))
+         tback = time.monotonic()
+         net.cut = False
+diff --git a/emitter/tests/test_srt_interop.py b/emitter/tests/test_srt_interop.py
+index a11ff43..fcac86b 100644
+--- a/emitter/tests/test_srt_interop.py
++++ b/emitter/tests/test_srt_interop.py
+@@ -226,7 +226,7 @@ def main() -> int:
+     shutil.copy(T.build(), exe)
+     sec = {k: T.rnd(n) for k, n in (("PUBLISH_PASS", 24), ("VIEWER_TOKEN", 20), ("SRT_PASSPHRASE", 32),
+                                      ("SRT_READ_PASSPHRASE", 32))}
+-    server = T.Server(mtx, T.write_mtx_config(sec))
++    server = T.Server(mtx, T.write_mtx_config(sec, mtx))
+     ref = T.BUILD / "ref" / "spec.h264"
+     ref_md5 = T.framemd5(ref)
+     server.start()
+@@ -259,7 +259,7 @@ def main() -> int:
+                 ok_frames, n = T.matches_reference(md, ref_md5)
+                 log = server.text()[mark:]
+                 a.update(frames=n, frames_ok=ok_frames, decode_err=T.decode_errors(tsf),
+-                         publishing="is publishing to path 'live', 1 track (H264)" in log,
++                         publishing=T.published_h264(log),
+                          closed="closed" in log, exit=p.returncode)
+                 res[who] = a
+                 T.check(a.get("unwrap") is True, f"[{who}] clé de session déballée avec la passphrase (RFC 3394 intègre)")
+@@ -285,7 +285,7 @@ def main() -> int:
+                 T.check(a.get("bad_header") == 0 and a.get("seq_contiguous") and a.get("ts_backwards") == 0
+                         and a.get("msgno_increasing") and a.get("rexmit_mismatch") == 0,
+                         f"[{who}] en-têtes : PP=11, KK=01, destinataire, numéros contigus, horodatages croissants")
+-                T.check(a.get("ackack_ratio") is not None and a["ackack_ratio"] >= 0.99,
++                T.check(a.get("ackack_ratio") is not None and a["ackack_ratio"] >= (0.99 if who == "nous" else 0.7),   # ffmpeg : simple référence
+                         f"[{who}] ACKACK pour {100 * (a.get('ackack_ratio') or 0):.0f} % des {a.get('acks')} ACK")
+             f, o = res["ffmpeg"], res["nous"]
+             if key == 16:
+diff --git a/emitter/tests/test_srt_long.py b/emitter/tests/test_srt_long.py
+index f2b12d6..f83488b 100644
+--- a/emitter/tests/test_srt_long.py
++++ b/emitter/tests/test_srt_long.py
+@@ -32,7 +32,7 @@ def main() -> int:
+     shutil.copy(T.build(), exe)
+     sec = {k: T.rnd(n) for k, n in (("PUBLISH_PASS", 24), ("VIEWER_TOKEN", 20), ("SRT_PASSPHRASE", 32),
+                                      ("SRT_READ_PASSPHRASE", 32))}
+-    server = T.Server(mtx, T.write_mtx_config(sec))
++    server = T.Server(mtx, T.write_mtx_config(sec, mtx))
+     good = T.write_ini("good.ini", T.SRT_PORT, sec["PUBLISH_PASS"], sec["SRT_PASSPHRASE"])
+     ref = T.BUILD / "ref" / "spec.h264"
+     server.start()
+diff --git a/emitter/tests/test_srt_mediamtx.py b/emitter/tests/test_srt_mediamtx.py
+index 593b0fc..2493df6 100644
+--- a/emitter/tests/test_srt_mediamtx.py
++++ b/emitter/tests/test_srt_mediamtx.py
+@@ -77,8 +77,15 @@ def build() -> Path:
+     return exe
+ 
+ 
+-def write_mtx_config(sec: dict) -> Path:
+-    t = (REPO / "cloud" / "mediamtx.template.yml").read_text(encoding="utf-8")
++def mtx_version(exe: Path) -> tuple[int, ...]:
++    out = subprocess.run([str(exe), "--version"], capture_output=True, text=True).stdout
++    return tuple(int(x) for x in re.findall(r"\d+", out)[:3])
++
++
++def write_mtx_config(sec: dict, exe: Path | None = None) -> Path:
++    """Config du serveur adaptée au PC ; le modèle dépend de la version de MediaMTX."""
++    new = exe is not None and mtx_version(exe) >= (1, 22)
++    t = (REPO / "cloud" / ("mediamtx-1.22.template.yml" if new else "mediamtx.template.yml")).read_text(encoding="utf-8")
+     for k in ("PUBLISH_PASS", "VIEWER_TOKEN", "SRT_PASSPHRASE", "SRT_READ_PASSPHRASE"):
+         t = t.replace(f"__{k}__", sec[k])
+     t = t.replace("__PUBLIC_IP__", "127.0.0.1")
+@@ -90,7 +97,7 @@ def write_mtx_config(sec: dict) -> Path:
+     for key, val in subst.items():
+         t, n = re.subn(rf"^{key}:.*$", f"{key}: {val}", t, flags=re.M)
+         assert n == 1, key
+-    t += f"\nrtspAddress: 127.0.0.1:{RTSP_PORT}\nprotocols: [tcp]\n"
++    t += f"\nrtspAddress: 127.0.0.1:{RTSP_PORT}\n{'rtspTransports' if new else 'protocols'}: [tcp]\n"
+     # Test seulement : lecture RTSP sans mot de passe depuis 127.0.0.1, pour ne pas mettre
+     # de jeton dans les arguments de ffmpeg (visibles dans la liste des processus).
+     t = t.replace("authInternalUsers:\n", "authInternalUsers:\n  - user: any\n    pass:\n"
+@@ -108,6 +115,12 @@ def write_ini(name: str, port: int, publish: str, phrase: str, key_len: int = 16
+     return p
+ 
+ 
++def published_h264(log: str) -> bool:
++    """Une piste H.264 publiée : 1.9.3 le dit en une ligne, 1.22 en deux."""
++    return "is publishing to path 'live', 1 track (H264)" in log or (
++        "is publishing to path 'live'" in log and "stream is available and online, 1 track (H264)" in log)
++
++
+ class Server:
+     def __init__(self, exe: Path, cfg: Path):
+         self.exe, self.cfg, self.proc, self.log = exe, cfg, None, WORK / "mediamtx.log"
+@@ -118,7 +131,7 @@ class Server:
+         self.proc = subprocess.Popen([str(self.exe), str(self.cfg)], stdout=f, stderr=subprocess.STDOUT,
+                                      cwd=str(WORK))
+         for _ in range(50):
+-            if "listener opened" in self.text() and f"{SRT_PORT}" in self.text():
++            if re.search(rf"\[SRT\] (listener opened on|started with listeners? on) \S*:{SRT_PORT}\b", self.text()):
+                 return
+             time.sleep(0.1)
+         sys.exit("MediaMTX ne démarre pas :\n" + self.text()[-800:])
+@@ -226,7 +239,7 @@ def main() -> int:
+     exe = build()
+     sec = {k: rnd(n) for k, n in (("PUBLISH_PASS", 24), ("VIEWER_TOKEN", 20), ("SRT_PASSPHRASE", 32),
+                                    ("SRT_READ_PASSPHRASE", 32))}
+-    server = Server(mtx, write_mtx_config(sec))
++    server = Server(mtx, write_mtx_config(sec, mtx))
+     rtsp = f"rtsp://127.0.0.1:{RTSP_PORT}/live"
+     ref_md5 = framemd5(ref)
+     good = write_ini("good.ini", SRT_PORT, sec["PUBLISH_PASS"], sec["SRT_PASSPHRASE"])
+@@ -248,7 +261,7 @@ def main() -> int:
+         check(stats.get("connects") == 1 and stats.get("disconnects") == 0, "connecté du premier coup, aucune coupure")
+         check(stats.get("frames_dropped") == 0 and stats.get("frames_sent", 0) >= 700, f"{stats.get('frames_sent')} images envoyées, 0 perdue")
+         check(stats.get("b_frames") == 0, "aucune image B dans la source")
+-        check("is publishing to path 'live', 1 track (H264)" in server.text(), "MediaMTX : « publishing to path 'live', 1 track (H264) »")
++        check(published_h264(server.text()), "MediaMTX : « publishing to path 'live', 1 track (H264) »")
+         p = probe(rec)
+         check((p.get("codec_name"), p.get("width"), p.get("height")) == ("h264", 1280, 720), "flux relu : H.264 1280x720")
+         check(decode_errors(rec) == "", "flux relu décodé sans erreur")
