@@ -1,0 +1,71 @@
+--- a/payload/src/platform/ps4/main.c
++++ b/payload/src/platform/ps4/main.c
+@@ -29,6 +29,14 @@
+ #include <unistd.h>
+ #include <ps4/kernel.h>
+ 
++/* PS4 Live Share, copie modifiee le 2026-12-16 (GPL-3.0-or-later) : reprise apres 80a70009. Voir PBS-REPRISE.md. */
++#ifndef PBS_REPRISE_PAUSE_MS
++#define PBS_REPRISE_PAUSE_MS 2000   /* laisse la console finir de fermer le jeu avant de rouvrir */
++#endif
++#ifndef PBS_REPRISE_SAINE_MS
++#define PBS_REPRISE_SAINE_MS 30000  /* une capture normale de cette duree remet les essais a zero */
++#endif
++
+ #ifndef PBS_PS4_DATA_ROOT
+ #define PBS_PS4_DATA_ROOT "/data/pbs"
+ #endif
+@@ -314,6 +322,8 @@
+           PBS_PS4_READ_WAIT_EVENTS ? "OPT-IN RISK" : "disabled for responsive cleanup");
+   void *handle = NULL;
+   unsigned retries = 0;
++  uint64_t last_session_ms = 0;
++  int source_lost = 0;
+ #ifdef PBS_PS4_SMOKE_REOPEN_EMPTY
+   int empty_source_reopened = 0;
+ #endif
+@@ -612,6 +622,17 @@
+       }
+       continue;
+     }
++    if ((uint32_t)rc == 0x80a70009u) {
++      /* Seen on 14.00 when a game is closed. Stop, Close and Term all succeeded
++       * right after it, so use the existing bounded Stop/Close/Open recovery. */
++      fprintf(log, "ReadVideo 80a70009; source lost, reopening the capture\n");
++      pbs_problem_record(log, PBS_PROBLEM_WARN, "read", rc, 0,
++                         "source lost after %llu packets; reopening the capture",
++                         (unsigned long long)overall_packets);
++      source_lost = 1;
++      needs_restart = 1;
++      break;
++    }
+     if (rc < 0) {
+       fprintf(log, "Remote ReadVideo failed rc=%08x; ending capture before further target calls\n",
+               (unsigned)rc);
+@@ -703,6 +724,7 @@
+ #endif
+   }
+   uint64_t elapsed_ms = milliseconds() - began;
++  last_session_ms = elapsed_ms;
+   double fps = elapsed_ms ? (double)count * 1000.0 / (double)elapsed_ms : 0;
+   double mbps = elapsed_ms ? (double)total * 8.0 / (double)elapsed_ms / 1000.0 : 0;
+   fprintf(log, "session packets=%llu bytes=%llu min=%zu max=%zu elapsed_ms=%llu fps=%.2f mbps=%.5f\n",
+@@ -723,6 +745,8 @@
+   if (publish_failed) { status = 1; goto cleanup; }
+   if (!needs_restart) goto cleanup;
+ capture_retry:
++  if (last_session_ms >= PBS_REPRISE_SAINE_MS) retries = 0;
++  last_session_ms = 0;
+   if (started) {
+     int stop_rc = pbs_ps4_stop(handle);
+     fprintf(log, "Stop -> %08x\n", stop_rc);
+@@ -766,7 +790,8 @@
+   ++retries;
+   fprintf(log, "Avcap reopen attempt %u/3\n", retries);
+   pbs_h264_discontinuity();
+-  usleep(150000);
++  if (source_lost) for (int w = 0; w < PBS_REPRISE_PAUSE_MS && pbs_h264_server_running(); w += 50) usleep(50000);
++  else usleep(150000);
+   goto capture_open;
+ cleanup:
+   fprintf(log, "total packets=%llu bytes=%llu reopen=%u\n",
