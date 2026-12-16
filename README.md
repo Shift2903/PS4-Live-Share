@@ -66,12 +66,16 @@ PS4-Live-Share/
 
 | Partie | État |
 |--------|------|
-| Serveur relais (`cloud/` : MediaMTX 1.9.3 + Caddy) | **Prêt**, testé sur un banc local Windows (voir [section 11](#11-ce-qui-a-été-réellement-testé)). Pas encore déployé sur Oracle Cloud |
+| Serveur relais d'origine (`cloud/` : MediaMTX 1.9.3 + Caddy) | Remplacé par `hebergement/` pour la mise en ligne. Conservé, testé sur un banc local Windows (voir [section 11](#11-ce-qui-a-été-réellement-testé)). Pas encore déployé sur Oracle Cloud |
 | Site spectateur (`website/` : lecteur WHEP) | **En ligne** sur Cloudflare Pages (`ps4-live-share.pages.dev`, domaine `live.ondewave.fr`) ; la lecture attend le serveur |
 | DNS (`stream` et `live`, chez Cloudflare) | `live` **fait** (CNAME vers Pages) ; `stream` **à faire** dès que la VM existe (section 2.1) |
 | Vérification du déploiement (`tests/remote/`) | **Prêt**, testé contre le banc local ; à lancer après le déploiement (section 5.1) |
-| Émetteur vidéo sur la PS4 | **En cours** ([docs/AUDIT-PS4.md](docs/AUDIT-PS4.md)) : capture par PBS-Payload (encodeur matériel), notre `emitter/` fait MPEG-TS + SRT chiffré + reconnexion. Chaîne **testée sur PC contre MediaMTX uniquement** ; restent le lien local avec PBS et le `.elf` ; rien n'a tourné sur la console |
-| Création automatique de la VM (`tools/oracle/`) | **Prête**, testée contre un faux serveur Oracle (7 scénarios) ; attend ta clé d'API Oracle |
+| Émetteur vidéo sur la PS4 | **Fonctionne** : 0.2 testée 30 min en jeu le 15/12/2026 (6 coupures), 0.3 testée 30 min sur l'écran d'accueil le 16/12 (aucune coupure de session, 29 s de trous dus au Wi-Fi). Restent 30 min en jeu avec la 0.3 et un essai depuis une autre connexion Internet. `emitter/` contient la 0.2 ; la 0.3 est le correctif [`emitter/v0.3/v0.3.patch`](emitter/v0.3/v0.3.patch) |
+| Icône sur la PS4 (`icone-ps4/`) | **01.01 essayée sur la console** le 16/12/2026 : direct lancé, jeu ouvert puis quitté, direct arrêté, le tout sans PC pour lancer (2 min). Suite : [docs/SUITE.md](docs/SUITE.md) |
+| Réception gratuite sur un PC (`Regarder-le-direct.cmd`) | **Fonctionne** à travers le port redirigé de la box : [hebergement/PLAN-GRATUIT-PC.md](hebergement/PLAN-GRATUIT-PC.md) |
+| Mise en ligne sur un VPS (`hebergement/` : MediaMTX 1.22.1 + Caddy) | **Préparée**, testée dans une machine Linux locale (22 contrôles). Rien n'est loué. Coûts : [hebergement/CHOIX-SERVEUR.md](hebergement/CHOIX-SERVEUR.md) |
+| Diagnostic du Wi-Fi (`tools/reseau/wifi.py`) | **Prêt** : relevés, comparaison avec les gels, choix du canal |
+| Création automatique de la VM (`tools/oracle/`) | Tâche Windows **désactivée** le 16/12/2026 (conservée) : aucune capacité gratuite à Paris depuis le 14/12 |
 | Source de référence (`tests/local/simuler-source.ps1`) | **Prête** : mire ffmpeg conforme à la spec, reconnexion 1-2-4-8-10 s testée |
 
 Prochaines étapes : [docs/CHECKLIST-MISE-EN-LIGNE.md](docs/CHECKLIST-MISE-EN-LIGNE.md).

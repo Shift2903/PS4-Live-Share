@@ -2,7 +2,7 @@
 
 Ce document décrit **ce que le serveur attend** de n'importe quelle source : ffmpeg, OBS, un encodeur matériel, ou plus tard un émetteur sur la console. C'est un contrat d'interface. Il ne contient aucun code pour la console.
 
-> **État de la partie console (PS4 Fat, firmware 14.00, GoldHEN)** : **non commencée**. Rien dans ce dépôt ne tourne sur la console, et rien ne doit y être ajouté tant que la faisabilité n'est pas établie (voir « Questions ouvertes »). On ne suppose pas qu'une bibliothèque Linux fonctionne sur la console. La source de référence, pour tous les tests, est ffmpeg sur le PC : [`tests/local/simuler-source.ps1`](../tests/local/simuler-source.ps1).
+> **État de la partie console (PS4 Fat, firmware 14.00, GoldHEN)** : **la chaîne fonctionne sur le réseau local**. PBS-Payload capture et encode, l'émetteur 0.3 envoie en SRT chiffré : 30 min sans coupure de session le 16/12/2026, sur l'écran d'accueil. Essai court en jeu le 16/12, en passant par l'adresse publique de la box. Reste à essayer depuis une autre connexion Internet. La source de référence, pour tous les tests, est ffmpeg sur le PC : [`tests/local/simuler-source.ps1`](../tests/local/simuler-source.ps1).
 
 ## 1. Transport
 
@@ -13,7 +13,7 @@ Ce document décrit **ce que le serveur attend** de n'importe quelle source : ff
 | Identification | `streamid=publish:live:ps4:<PUBLISH_PASS>` |
 | Chiffrement | **obligatoire** : `passphrase=<SRT_PASSPHRASE>` (AES, 32 caractères). Une source sans passphrase est refusée. Le SRT ne doit jamais être remplacé par un protocole non chiffré. |
 | Paquets | `pkt_size=1316` (7 paquets TS de 188 octets) |
-| Latence SRT | 200 ms conseillés (`latency=200000` en µs pour ffmpeg) ; 120 à 500 ms acceptables |
+| Latence SRT | De 120 ms à 3 s. **Console : 3 s** (`SRT_LATENCY_MS=3000`), pour rattraper les trous de son Wi-Fi ; l'image a alors environ 3 s de retard. Sur un réseau stable, 200 ms suffisent (`latency=200000` en µs pour ffmpeg) |
 
 `PUBLISH_PASS` et `SRT_PASSPHRASE` viennent de `secrets.txt` sur la VM. Ils ne doivent **jamais** être écrits dans le dépôt, dans le code d'une source, ni dans une capture d'écran.
 
@@ -60,7 +60,7 @@ Une source est considérée conforme quand, avec le serveur réel :
 
 ## 6. Questions ouvertes (partie console)
 
-À trancher **avant** d'écrire la moindre ligne pour la console. Aucune n'est résolue :
+État au 16/12/2026 : 1, 2 et 3 sont **résolues** (PBS-Payload avec l'encodeur matériel, 720p60 ; pile SRT et AES écrite dans `emitter/`). 4 est encourageante (30 min de RDR2 le 15/12), 5 reste ouverte. Questions d'origine :
 
 1. **Capture** : la console donne-t-elle accès à l'image du jeu en cours, à 720p60, sans carte de capture ? Par quelle interface officielle ou documentée ?
 2. **Encodage** : un encodeur H.264 matériel est-il utilisable dans ce contexte, avec les réglages du §2 (B-frames à 0, IDR toutes les secondes) ?
@@ -68,4 +68,4 @@ Une source est considérée conforme quand, avec le serveur réel :
 4. **Ressources** : l'encodage et l'envoi laissent-ils au jeu assez de CPU, de mémoire et de bande passante ?
 5. **Stabilité et risques** : quel est l'impact sur la stabilité de la console et du compte ? Comment l'utilisateur s'en assure-t-il lui-même ?
 
-Tant que ces points ne sont pas établis, le serveur et le lecteur restent validés avec la source de référence sur le PC.
+La source de référence sur le PC reste celle des tests automatiques.
