@@ -1,0 +1,45 @@
+# PS4 Live Share — HTTPS devant MediaMTX
+# Caddy obtient et renouvelle seul le certificat Let's Encrypt pour stream.ondewave.fr
+# (les ports 80 et 443 doivent être ouverts et le DNS doit déjà pointer sur la VM).
+
+{
+	# Décommentez et mettez votre adresse pour recevoir les alertes d'expiration :
+	# email vous@example.com
+}
+
+{$PLS_HOTE:stream.ondewave.fr} {
+	{$PLS_TLS}
+	encode zstd gzip
+
+	# Seuls les points d'entrée WHEP du chemin "live" sont exposés.
+	# (OPTIONS pour le CORS, POST /live/whep, puis PATCH/DELETE /live/whep/<session>)
+	@whep {
+		path /live/whep /live/whep/*
+		method OPTIONS POST PATCH DELETE
+	}
+	handle @whep {
+		# Une offre SDP fait quelques Ko : on refuse les corps démesurés.
+		request_body {
+			max_size 64KB
+		}
+		reverse_proxy mediamtx:8889
+	}
+
+	# Tout le reste (page lecteur intégrée de MediaMTX, autres chemins) : 404.
+	handle {
+		respond "Not found" 404
+	}
+
+	header {
+		-Server
+		-Via
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		Strict-Transport-Security "max-age=31536000"
+	}
+
+	log {
+		output stdout
+		format console
+	}
+}

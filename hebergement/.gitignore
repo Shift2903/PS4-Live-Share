@@ -1,0 +1,5 @@
+serveur/conf/
+serveur/secrets.env
+serveur/spectateurs.txt
+serveur/a-recuperer.txt
+serveur/.spectateurs.avant

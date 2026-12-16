@@ -1,0 +1,46 @@
+# PS4 Live Share — relais vidéo sur un VPS (stream.ondewave.fr)
+# Même principe que cloud/docker-compose.yml ; changements : MediaMTX 1.22.1, images figées par
+# empreinte, conteneurs sans privilège, configuration relue à chaud (dossier conf/).
+services:
+  mediamtx:
+    image: bluenviron/mediamtx:1.22.1@sha256:6f34ff2cb70de9822abf090b51e9a99cebf90f763b764e2364931df9cc27219a
+    container_name: mediamtx
+    command: ["/conf/mediamtx.yml"]
+    restart: unless-stopped
+    volumes:
+      - ./conf:/conf:ro
+    ports:
+      - "8890:8890/udp"   # SRT chiffré : la console
+      - "8189:8189/udp"   # WebRTC : image vers les spectateurs
+      - "8189:8189/tcp"   # WebRTC : repli si l'UDP est bloqué
+    expose: ["8889"]      # WHEP : seulement pour Caddy
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    logging: { driver: json-file, options: { max-size: "10m", max-file: "5" } }
+
+  caddy:
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    container_name: caddy
+    restart: unless-stopped
+    depends_on: [mediamtx]
+    environment:
+      PLS_HOTE: ${PLS_HOTE:-stream.ondewave.fr}
+      PLS_TLS: ${PLS_TLS:-}          # vide = certificat Let's Encrypt ; « tls internal » pour un essai local
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    logging: { driver: json-file, options: { max-size: "10m", max-file: "5" } }
+
+volumes:
+  caddy_data:
+  caddy_config:

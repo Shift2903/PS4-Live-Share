@@ -1,0 +1,87 @@
+# PS4 Live Share — MediaMTX 1.22.1 (modèle pour un VPS)
+#
+# CE FICHIER EST UN MODÈLE, il ne contient aucun secret. conf/mediamtx.yml est fabriqué par
+# generer.sh à partir de ce modèle, de secrets.env et de spectateurs.txt.
+# Un spectateur = une entrée « viewer » avec son propre code ; seule l'empreinte SHA-256 est gardée
+# (les codes sont aléatoires, 24 caractères : impossibles à retrouver depuis l'empreinte).
+
+logLevel: info
+logDestinations: [stdout]
+
+readTimeout: 10s
+writeTimeout: 10s
+writeQueueSize: 1024
+udpMaxPayloadSize: 1472
+
+###############################################################################
+# Authentification
+#  - "ps4"    : seul compte autorisé à PUBLIER sur le chemin "live"
+#  - "viewer" : comptes de LECTURE, un code par personne (voir spectateurs.sh)
+# Tout le reste (autres chemins, autres actions) est refusé.
+authMethod: internal
+authInternalUsers:
+  - user: ps4
+    pass: 'sha256:__PUBLISH_HASH__'
+    ips: []
+    permissions:
+      - action: publish
+        path: live
+  # Mesures pour serveur.sh : joignables seulement depuis l'intérieur du conteneur (127.0.0.1, port non publié).
+  - user: any
+    pass:
+    ips: ['127.0.0.1']
+    permissions:
+      - action: api
+__SPECTATEURS__
+
+###############################################################################
+# Services inutiles coupés (surface d'attaque minimale)
+api: yes
+apiAddress: 127.0.0.1:9997                   # interne au conteneur, voir serveur.sh
+metrics: no
+pprof: no
+playback: no
+rtsp: no
+rtmp: no
+hls: no
+# Nouveau depuis 1.9.3 : activé par défaut et ouvert sur toutes les interfaces (8892, 8893).
+moq: no
+
+###############################################################################
+# SRT — ingestion
+# URL de publication :
+#   srt://stream.ondewave.fr:8890?streamid=publish:live:ps4:<PUBLISH_PASS>&passphrase=<SRT_PASSPHRASE>&pkt_size=1316
+srt: yes
+srtAddress: :8890
+
+###############################################################################
+# WebRTC — diffusion aux spectateurs (WHEP)
+# Caddy termine le HTTPS et transmet à :8889. Le média passe ensuite
+# directement en UDP/TCP sur le port 8189.
+webrtc: yes
+webrtcAddress: :8889
+webrtcEncryption: no                         # le TLS est assuré par Caddy
+webrtcAllowOrigins: ['https://live.ondewave.fr']  # CORS : seul le site spectateur peut appeler WHEP
+webrtcLocalUDPAddress: :8189
+webrtcLocalTCPAddress: :8189
+webrtcIPsFromInterfaces: no                  # ne pas annoncer les IP internes Docker
+webrtcAdditionalHosts: [__PUBLIC_IP__]       # IP publique de la VM, annoncée aux navigateurs
+webrtcHandshakeTimeout: 10s
+webrtcTrustedProxies: ['172.16.0.0/12']      # réseau Docker : vraie IP des spectateurs dans les logs (via Caddy)
+
+###############################################################################
+# Chemins : un seul, "live". Tout autre chemin est inexistant.
+paths:
+  live:
+    source: publisher
+    # "no" : une 2e connexion est refusée tant que la source en cours est vivante.
+    # Avec "yes", le seul mot de passe du streamid (qui circule en clair) suffisait
+    # à couper le direct, même avec une fausse passphrase (testé). La source qui se
+    # reconnecte après une coupure est acceptée dès que l'ancienne session est
+    # fermée (environ 2 s en test) : elle doit donc réessayer après un refus.
+    overridePublisher: no
+    srtPublishPassphrase: __SRT_PASSPHRASE__ # chiffrement AES du flux SRT (10 à 79 caractères)
+    # Lecture en SRT fermée : le code spectateur ne sert qu'au lecteur WebRTC.
+    # Cette passphrase aléatoire n'est donnée à personne ; sans elle, toute
+    # lecture SRT est refusée (testé avec MediaMTX 1.9.3).
+    srtReadPassphrase: __SRT_READ_PASSPHRASE__
