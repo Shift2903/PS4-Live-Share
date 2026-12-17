@@ -56,7 +56,7 @@ Une source est considérée conforme quand, avec le serveur réel :
 - [ ] le lecteur affiche, dans **Infos**, 1280×720, 60 i/s, le débit choisi, et des pertes proches de 0 ;
 - [ ] aucune saccade visible pendant 30 min ;
 - [ ] après une coupure réseau de 10 s, la vidéo revient seule en moins de 15 s ;
-- [ ] une source sans passphrase, ou avec une fausse, est refusée (déjà vérifié côté serveur, README §11).
+- [ ] une source sans passphrase, ou avec une fausse, est refusée (déjà vérifié côté serveur, SERVEUR-LOUE.md §11).
 
 ## 6. Questions ouvertes (partie console)
 

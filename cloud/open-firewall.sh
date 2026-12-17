@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Ouvre les ports nécessaires dans le pare-feu iptables de l'image Ubuntu d'Oracle Cloud.
-# (Les règles du VCN / Security List dans la console Oracle restent à faire à part : voir README.)
+# (Les règles du VCN / Security List dans la console Oracle restent à faire à part : voir docs/SERVEUR-LOUE.md.)
 # Usage : sudo ./open-firewall.sh      (peut être relancé sans créer de doublons)
 #
 # À propos de Docker : les ports publiés par docker-compose sont redirigés vers les

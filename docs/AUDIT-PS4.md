@@ -95,7 +95,7 @@ Trois issues possibles, à trancher quand on aura mesuré sur la console :
   - mode « live » : horodatage, ACK, retransmission sur NAK, abandon des paquets en retard.
   - AES, SHA-1, HMAC et PBKDF2 écrits en C sans dépendance, vérifiés par les vecteurs de
     test officiels (FIPS 197, RFC 3394, RFC 6070).
-- **Test sur le PC** contre MediaMTX 1.9.3 (le même banc que README §11) : le serveur doit
+- **Test sur le PC** contre MediaMTX 1.9.3 (le même banc que SERVEUR-LOUE.md §11) : le serveur doit
   accepter le flux chiffré et le refuser avec une fausse passphrase.
 
 ## 5. Sécurité

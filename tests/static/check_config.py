@@ -4,7 +4,7 @@
 Vérifie que les fichiers restent cohérents entre eux et qu'aucun secret n'est versionné :
   - marqueurs du modèle MediaMTX <-> init-secrets.sh <-> banc de test local ;
   - origine CORS, adresse WHEP, CSP : mêmes domaines partout ;
-  - ports : docker-compose <-> pare-feu iptables <-> README ;
+  - ports : docker-compose <-> pare-feu iptables <-> docs/SERVEUR-LOUE.md ;
   - services inutiles de MediaMTX coupés, lecture SRT fermée ;
   - en-têtes de sécurité du site (_headers pour Cloudflare Pages) ;
   - fins de ligne Unix pour ce qui part sur la VM ;
@@ -115,9 +115,9 @@ check(published == expected, "docker-compose publie exactement 80, 443, 8890/udp
 fw = read("cloud/open-firewall.sh")
 fw_rules = {(p, int(n)) for p, n in re.findall(r'"(tcp|udp):(\d+):', fw)}
 check(fw_rules == expected, "open-firewall.sh ouvre les mêmes ports", f"open-firewall.sh : {sorted(fw_rules)}")
-readme = read("README.md")
+readme = read("docs/SERVEUR-LOUE.md")
 rows = {(p.lower(), int(n)) for p, n in re.findall(r"^\|\s*(TCP|UDP)\s*\|\s*(\d+)\s*\|", readme, re.M)}
-check(rows == expected, "tableau Security List du README identique", f"README : {sorted(rows)}")
+check(rows == expected, "tableau Security List du guide identique", f"guide : {sorted(rows)}")
 check(re.search(r'"(?:[\d.]+:)?8889:', compose) is None, "8889 (WHEP en clair) n'est pas publié sur l'hôte",
       "le port 8889 est publié sur l'hôte")
 check(compose.count("no-new-privileges:true") == 2, "no-new-privileges sur les deux conteneurs",

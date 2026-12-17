@@ -70,7 +70,7 @@ SHAPES = [
 ]
 ALLOWED = {s["shape"] for s in SHAPES}
 
-# Ports du projet (identiques à cloud/open-firewall.sh et au README §1.1), + SSH.
+# Ports du projet (identiques à cloud/open-firewall.sh et à docs/SERVEUR-LOUE.md §1.1), + SSH.
 INGRESS = [("6", 22), ("6", 80), ("6", 443), ("17", 8890), ("17", 8189), ("6", 8189)]
 
 
