@@ -30,3 +30,8 @@ Mode d'emploi pour la personne qui joue : `docs/FICHE-CONSOLE.md`.
 - **À prévoir aussi :** création des mots de passe à l'installation, test de débit qui propose un réglage, guide d'installation, licences (PBS est en GPL-3.0-or-later).
 
 Ne pas commencer avant que l'usage normal soit validé. Le son passe aussi à la fin.
+
+## Le son : étudié le 17/12, mis de côté
+- Le programme de capture (PBS) n'a le son que sur PS5. Sur PS4, son auteur l'a désactivé, y compris dans sa dernière version ; aucune solution publique trouvée.
+- Il faudrait trouver soi-même les fonctions audio du firmware 14.00, modifier PBS dans le processus du Remote Play (risque pour la capture vidéo), puis ajouter un encodeur Opus à l'émetteur et synchroniser le tout, avec des redémarrages à chaque essai.
+- À reprendre si PBS ajoute un jour le son sur PS4.
