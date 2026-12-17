@@ -4,3 +4,4 @@
 Caddyfile text eol=lf
 *.pkg binary
 *.sha256 text eol=lf
+*.cmd text eol=crlf
