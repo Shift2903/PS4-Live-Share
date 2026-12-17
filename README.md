@@ -39,7 +39,13 @@ flowchart LR
 | Programmes sur la PS4 | capture, émetteur, arrêt | **exactement les mêmes** |
 | État | utilisée sur une vraie console | en cours : ouverture, arrêt et reprise essayés une fois |
 
-**Pour commencer :** lis le [guide de Live Share Libre](libre/README.md). Aucun PKG n'est fourni ici : il faut le construire depuis les sources.
+### Télécharger
+**[LiveShareLibre-01.01.pkg](https://github.com/Shift2903/PS4-Live-Share/raw/main/libre/telechargement/LiveShareLibre-01.01.pkg)** (6,6 Mo, version d'essai) puis suis le **[guide d'installation](libre/README.md)**. Le PC a aussi besoin du reste du projet : **Code → Download ZIP**.
+
+> [!CAUTION]
+> Essayé sur **une seule console** (PS4 Fat, 14.00), pendant quelques minutes, et **jamais ouvert en premier après un redémarrage**. Il peut faire planter ta PS4. Si elle s'éteint, ne réessaie pas en boucle : [raconte ce qui s'est passé](https://github.com/Shift2903/PS4-Live-Share/issues).
+
+Si ça marche chez toi, ou si tu veux reprendre le projet, dis-le aussi dans les [issues](https://github.com/Shift2903/PS4-Live-Share/issues), avec ton modèle de PS4 et ton firmware. Ce qui manque le plus : des essais sur d'autres consoles, 30 minutes en jeu, et le son.
 
 ## Ce qui a vraiment été testé
 | Essai | Résultat |
