@@ -35,4 +35,6 @@ with tempfile.TemporaryDirectory() as t:
     essai(T, "erreur permanente : abandon propre après 3 reprises", "80a70009", 0, 999, 8, (False, 4))
     essai(T, "autre erreur : arrêt immédiat, comme l'original", "80a70001", 60, 1, 5, (False, 1))
     essai(T, "aucune erreur : rien ne change", "80a70009", 0, 0, 3, (True, 1))
+    v = T / "data/ps4/capture-precedent.txt"; ok = v.exists() and "MOCK totals" in v.read_text(); KO += not ok   # journal de l'essai d'avant
+    print(f"  [{'OK' if ok else 'ECHEC'}] le journal du lancement précédent est gardé", flush=True)
 print(f"\nRésultat : {KO} échec(s)."); sys.exit(KO)

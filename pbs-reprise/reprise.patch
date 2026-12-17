@@ -15,7 +15,16 @@
  #ifndef PBS_PS4_DATA_ROOT
  #define PBS_PS4_DATA_ROOT "/data/pbs"
  #endif
-@@ -314,6 +322,8 @@
+@@ -239,6 +247,8 @@
+ 
+ int main(int argc, char **argv) {
+   mkdir(PBS_PS4_DATA_ROOT, 0777); mkdir(PBS_PS4_CAPTURE_DIR, 0777);
++  /* Keep the previous run's report: it is the only trace of why a capture ended. */
++  (void)rename(PBS_PS4_CAPTURE_DIR "/capture.txt", PBS_PS4_CAPTURE_DIR "/capture-precedent.txt");
+   FILE *log = fopen(PBS_PS4_CAPTURE_DIR "/capture.txt", "w");
+   if (!log) return 1;
+   setvbuf(log, NULL, _IONBF, 0);
+@@ -314,6 +324,8 @@
            PBS_PS4_READ_WAIT_EVENTS ? "OPT-IN RISK" : "disabled for responsive cleanup");
    void *handle = NULL;
    unsigned retries = 0;
@@ -24,7 +33,7 @@
  #ifdef PBS_PS4_SMOKE_REOPEN_EMPTY
    int empty_source_reopened = 0;
  #endif
-@@ -612,6 +622,17 @@
+@@ -612,6 +624,17 @@
        }
        continue;
      }
@@ -42,7 +51,7 @@
      if (rc < 0) {
        fprintf(log, "Remote ReadVideo failed rc=%08x; ending capture before further target calls\n",
                (unsigned)rc);
-@@ -703,6 +724,7 @@
+@@ -703,6 +726,7 @@
  #endif
    }
    uint64_t elapsed_ms = milliseconds() - began;
@@ -50,7 +59,7 @@
    double fps = elapsed_ms ? (double)count * 1000.0 / (double)elapsed_ms : 0;
    double mbps = elapsed_ms ? (double)total * 8.0 / (double)elapsed_ms / 1000.0 : 0;
    fprintf(log, "session packets=%llu bytes=%llu min=%zu max=%zu elapsed_ms=%llu fps=%.2f mbps=%.5f\n",
-@@ -723,6 +745,8 @@
+@@ -723,6 +747,8 @@
    if (publish_failed) { status = 1; goto cleanup; }
    if (!needs_restart) goto cleanup;
  capture_retry:
@@ -59,7 +68,7 @@
    if (started) {
      int stop_rc = pbs_ps4_stop(handle);
      fprintf(log, "Stop -> %08x\n", stop_rc);
-@@ -766,7 +790,8 @@
+@@ -766,7 +792,8 @@
    ++retries;
    fprintf(log, "Avcap reopen attempt %u/3\n", retries);
    pbs_h264_discontinuity();

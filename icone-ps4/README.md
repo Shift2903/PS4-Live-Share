@@ -19,4 +19,4 @@ PBS-Payload et OpenOrbis sont sous GPL-3.0 : fournir les sources si le PKG est u
 ## Journal des versions
 - **01.00** : `MSG_NOSIGNAL` vaut `0x4000` dans OpenOrbis (valeur de Linux), soit « sans attendre » sur la PS4 : programme de capture reçu tronqué (« server busy »). Panne reproduite dans `test_lancement.py`. Écran noir vu ensuite à la réouverture, cause non prouvée.
 - **01.01** : bonne valeur `0x20000`, envois partiels poursuivis, 3 s de repos entre deux envois, image affichée avant tout chargement, message système si l'affichage échoue, version écrite à l'écran.
-- **01.02** (dossier `sortie-reprise`) : 01.01 avec la copie de PBS qui reprend après un jeu quitté, voir `pbs-reprise/PBS-REPRISE.md`. Ni déposée ni essayée ; à n'utiliser que si rouvrir l'icône ne suffit pas.
+- **01.02** (dossier `sortie-reprise`) : 01.01 avec la copie de PBS qui reprend après un jeu quitté, voir `pbs-reprise/PBS-REPRISE.md`. Déposée dans `/data/pkg` le 17/12/2026 avec l'accord de l'utilisateur, installée et essayée le soir même (jeu quitté, mode repos, voir `docs/SUITE.md`). Retour : supprimer l'application, puis réinstaller la 01.01.

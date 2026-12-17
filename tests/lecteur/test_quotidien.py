@@ -18,4 +18,16 @@ ok(b"--internet" in t and t.isascii() and b"\r\n" in t, "lanceur présent, lisib
 if t:                              # lancé depuis un autre dossier, avec --help à la place du vrai démarrage
     with tempfile.TemporaryDirectory() as d: s = subprocess.run(["cmd", "/c", str(c), "--help"], cwd=d, stdin=subprocess.DEVNULL, capture_output=True, timeout=30)
     ok(b"--diagnostic" in s.stdout, "le lanceur trouve le programme depuis n'importe quel dossier")
+class Faux:                         # à la place de tools/dns/suivre_adresse.py : aucun accès à Cloudflare
+    class Refus(Exception): pass
+    appels = []
+    @staticmethod
+    def lire(f): return {"NOM": "r-test.exemple.fr"}
+    @staticmethod
+    def suivre(r, ip, appliquer=False, creer=False):
+        Faux.appels.append((ip, appliquer, creer)); return "ok"
+g = getattr(regarder, "suivre_box", lambda *a, **k: None); present = __file__
+ok(g("203.0.113.7", "203.0.113.8", present, Faux) is None and not Faux.appels, "console réglée sur une adresse : le DNS n'est jamais touché")
+ok(g("r-test.exemple.fr", "203.0.113.8", present + ".absent", Faux) is None and not Faux.appels, "suivi non réglé : le DNS n'est jamais touché")
+ok(g("r-test.exemple.fr", "203.0.113.8", present, Faux) == "ok" and Faux.appels == [("203.0.113.8", True, False)], "console réglée sur le nom : adresse mise à jour, jamais de création")
 print(f"\nRésultat : {KO} échec(s)."); sys.exit(KO)

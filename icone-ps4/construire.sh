@@ -9,7 +9,7 @@ V=$1; mkdir -p "$2"; OUT=$(realpath "$2"); H=$(cd "$(dirname "$0")" && pwd); R=$
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; cd "$W"; mkdir -p assets sce_sys/about sce_module o
 cp "$OUT"/img/assets/ecran*.img assets/; cp "$OUT/img/icon0.png" sce_sys/; cp "$T/samples/graphics/sce_sys/about/right.sprx" sce_sys/about/; cp "$T"/samples/graphics/sce_module/*.prx sce_module/
 PBS=emitter/build/ps4-test-kit/2-pbs-remote-stream.elf; SOMME=c877e0199ba5f9d56be5c660b9b7d9de925ad64f254d6801352b283307850bb2
-if [[ ${AVEC_REPRISE:-0} == 1 ]]; then PBS=emitter/build/pbs-reprise/pbs-remote-stream-reprise.elf; SOMME=7522c3ac663c9661c1acb5ea4b89b2b15426febbd3901075e803b8b02198bd41; fi
+if [[ ${AVEC_REPRISE:-0} == 1 ]]; then PBS=emitter/build/pbs-reprise/pbs-remote-stream-reprise.elf; SOMME=7908b2c5554d2e0541528cb62aae07c211029ec62776342cf7776e3b2526bb34; fi
 cp "$R/$PBS" assets/pbs.elf; cp "$R/emitter/build/v0.3/ps4/ps4-live-share-c3.elf" assets/emetteur.elf
 sha256sum -c - <<< "$SOMME  assets/pbs.elf
 9eb58fa75fe623dafad4f948e06f0974c4c9d6489c4d4daa84b99e9e6dcb8808  assets/emetteur.elf"

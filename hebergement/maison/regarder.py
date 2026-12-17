@@ -16,6 +16,7 @@ from pathlib import Path
 R = Path(__file__).resolve().parents[2]
 MEDIAMTX, REGLAGES = R / "emitter/build/v0.3/mediamtx-1.22.1/mediamtx.exe", R / "tests/local/out/config-console.ini"
 REGLAGES_INTERNET, MODELE = R / "tests/local/out/config-console-internet.ini", R / "tests/local/out/config-console-3s.ini"
+SUIVI = Path.home() / ".ps4-live-share/cloudflare.env"
 LECTEUR, SITE = R / "hebergement/lecteur/player.js", R / "website"
 
 
@@ -43,6 +44,21 @@ def adresse_publique():
     for h in ("1.0.0.1", "1.1.1.1"):      # certaines box répondent elles-mêmes à 1.1.1.1 : le certificat est alors refusé
         try: return re.search(r"(?m)^ip=([\d.]+)$", urllib.request.urlopen(f"https://{h}/cdn-cgi/trace", timeout=6).read().decode())[1]
         except (OSError, TypeError): pass
+
+
+def suivre_box(hote, publique, reglages=SUIVI, module=None):
+    """Met à jour le nom que vise la console, si ce suivi a été réglé (tools/dns/suivre_adresse.py). Ne crée jamais de fiche."""
+    if not Path(reglages).exists(): return None
+    if module is None: sys.path.insert(0, str(R / "tools/dns")); import suivre_adresse as module
+    try: c = module.lire(reglages); return module.suivre(c, publique, appliquer=True) if c["NOM"] == hote else None
+    except module.Refus as e: return f"Suivi de l'adresse : {e}"
+
+
+def suivre_en_fond(hote, arret):
+    dernier = None
+    while not arret.wait(300):
+        ip = adresse_publique()
+        if ip and ip != dernier and (m := suivre_box(hote, ip)): print(time.strftime("%H:%M:%S  ") + m, flush=True); dernier = None if m.startswith("Suivi") else ip
 
 
 def preparer(fichier, modele, publique):
@@ -145,10 +161,13 @@ def main(a=None):
     if ip not in adresses(): raise SystemExit(f"La console envoie vers {ip}, mais ce PC a l'adresse {', '.join(sorted(adresses() - {'127.0.0.1'}))}.\nIl faut remettre l'ancienne adresse au PC (bail fixe dans la box) ou changer SERVER_HOST sur la console.")
     occupes = [str(q) for q, u, h in ((srt, True, ip), (whep, False, "127.0.0.1"), (media, True, "127.0.0.1"), (api, False, "127.0.0.1"), (page, False, "127.0.0.1")) if not libre(h, q, u)]
     if occupes: raise SystemExit("Port déjà utilisé : " + ", ".join(occupes) + ". Une autre fenêtre de ce programme est sans doute ouverte.")
+    arret = threading.Event()
     if o.internet:
+        if m := suivre_box(r["SERVER_HOST"], publique): print(m, flush=True)
+        if SUIVI.exists(): threading.Thread(target=suivre_en_fond, args=(r["SERVER_HOST"], arret), daemon=True).start()
         try: vise = socket.gethostbyname(r["SERVER_HOST"])
         except OSError: vise = None
-        if publique and vise != publique: print(f"ATTENTION : l'adresse de ta box est maintenant {publique}, mais la console envoie vers {r['SERVER_HOST']}. Il faut changer SERVER_HOST sur la console.", flush=True)
+        if publique and vise != publique: print(f"ATTENTION : l'adresse de ta box est maintenant {publique}, mais la console envoie vers {r['SERVER_HOST']}. Si elle envoie vers un nom, attendre quelques minutes ; sinon, il faut changer SERVER_HOST sur la console.", flush=True)
         print(f"Port à rediriger sur la box : UDP {srt} vers {ip}, rien d'autre.", flush=True)
     d = Path(o.sortie or Path.home() / ".ps4-live-share/directs" / time.strftime("%Y-%m-%d_%Hh%M")); d.mkdir(parents=True, exist_ok=True); code = secrets.token_urlsafe(18); mtx = wifi = images = None
     signal.signal(signal.SIGBREAK, signal.default_int_handler)      # Ctrl+Pause, comme Ctrl+C
@@ -165,7 +184,7 @@ def main(a=None):
             eveille(True); time.sleep(1); rc = suivre(api, time.time() + o.minutes * 60, mtx, images)
         except KeyboardInterrupt: rc = 0; print("Arrêt…")
         finally:
-            eveille(False); web.shutdown(); web.server_close()
+            arret.set(); eveille(False); web.shutdown(); web.server_close()
             for x in (mtx, wifi):
                 if x and x.poll() is None: x.kill(); x.wait()
             if images: images.close()
