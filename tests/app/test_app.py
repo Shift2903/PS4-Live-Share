@@ -57,8 +57,12 @@ class TestReglages(unittest.TestCase):
             r.changer(inconnu=1)
         self.assertEqual(r["delai_ms"], 3000, "rien n'a changé après un refus")
 
+    def test_console_a_distance_par_defaut(self):
+        self.assertTrue(Reglages(self.d)["console_a_distance"])
+
     def test_config_console_cles_de_l_emetteur(self):
         r = Reglages(self.d)
+        r.changer(console_a_distance=False)
         t = r.config_console("192.168.1.50")
         c = reglages.lire_ini(t)
         self.assertEqual(c["SERVER_HOST"], "192.168.1.50")
@@ -353,6 +357,7 @@ class TestInterface(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.c = application.Controle(Path(tempfile.mkdtemp()))
+        cls.c.reglages.changer(hote_public="direct.exemple.fr")     # pas de recherche sur Internet pendant les tests
         cls.s = application.servir(cls.c)
         cls.p = cls.s.server_port
 
@@ -481,6 +486,49 @@ class TestLangues(unittest.TestCase):
                 self.assertEqual([k for k in cles if k not in d], [], c)
         finally:
             nav.fermer()
+
+
+class TestConsoleADistance(unittest.TestCase):
+    """La console est chez quelqu'un d'autre : tout se prépare depuis le PC, sans FTP sur la même box."""
+
+    def setUp(self):
+        self.c = application.Controle(Path(tempfile.mkdtemp()))
+        self.vrai = application.systeme.adresse_publique
+        application.systeme.adresse_publique = lambda: "93.184.216.34"
+
+    def tearDown(self):
+        application.systeme.adresse_publique = self.vrai
+        self.c.fermer()
+
+    def test_preparer_trouve_l_adresse_de_la_box(self):
+        self.c.preparer()
+        self.assertEqual(self.c.reglages["hote_public"], "93.184.216.34")
+        c = reglages.lire_ini((self.c.donnees / "config.ini").read_text(encoding="utf-8"))
+        self.assertEqual(c["SERVER_HOST"], "93.184.216.34")
+
+    def test_adresse_deja_tapee_gardee(self):
+        self.c.reglages.changer(hote_public="direct.exemple.fr")
+        self.c.preparer()
+        self.assertEqual(self.c.reglages["hote_public"], "direct.exemple.fr")
+
+    def test_box_introuvable_explique(self):
+        application.systeme.adresse_publique = lambda: None
+        with self.assertRaises(Erreur) as e:
+            self.c.preparer()
+        self.assertIn("Réglages", str(e.exception))
+
+    def test_dossier_pour_la_console(self):
+        self.c.ouvrir = lambda d: None                  # pas d'Explorateur pendant les tests
+        r = self.c.pour_la_console()
+        d = Path(r["dossier"])
+        c = reglages.lire_ini((d / "config.ini").read_text(encoding="utf-8"))
+        self.assertEqual(c["SERVER_HOST"], "93.184.216.34")
+        self.assertEqual(c["SRT_PASSPHRASE"], self.c.reglages["phrase"])
+        for nom in ("A-LIRE.txt", "READ-ME.txt", "LEEME.txt"):
+            t = (d / nom).read_text(encoding="utf-8")
+            self.assertIn("2121", t)
+            self.assertIn("/data/ps4-live-share", t)
+            self.assertNotIn(self.c.reglages["phrase"], t)   # les mots de passe restent dans config.ini seulement
 
 
 if __name__ == "__main__":

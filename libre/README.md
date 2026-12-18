@@ -57,7 +57,9 @@ Après ces essais, la console s'est éteinte plusieurs fois au lancement du jail
 ## Vérifier ou construire le PKG
 Pour vérifier le fichier téléchargé, compare `Get-FileHash LiveShareLibre-01.01.pkg` dans PowerShell avec [la somme SHA-256](telechargement/LiveShareLibre-01.01.pkg.sha256).
 
-Pour le construire, il faut Linux ou WSL, OpenOrbis 0.5.4, ps4-payload-dev/sdk et les programmes de `emitter/` et `pbs-reprise/`. Les étapes sont dans `libre/construire.sh` et `icone-ps4/construire.sh`.
+Pour le construire, il faut Linux ou WSL, OpenOrbis 0.5.4 et les programmes déjà construits de `emitter/` et `pbs-reprise/`. Les étapes sont dans `libre/construire.sh` (sources dans `libre/src`, écrans par `libre/images.py`).
+
+**01.02 en préparation** (pas publiée, jamais lancée sur la console) : touche Triangle pour voir l'adresse IP de la console et tester la connexion au PC, écrans en trois langues. Tests sur PC : `python tests/libre/test_infos.py`.
 
 La construction compare chaque programme à celui utilisé sur la console. Avec d'autres versions des outils, elle refusera donc le résultat : c'est voulu, car un programme différent n'a jamais été essayé. Tests : `tests/libre/`.
 

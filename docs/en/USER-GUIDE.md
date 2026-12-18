@@ -67,10 +67,14 @@ You only need to do it again if you change the delay or the ports, or if the PC'
 ## 9. If the console is at someone else's place
 > ⚠️ **Not yet tried for real**: this mode has only been simulated on a PC. The first test between two homes is still to be done.
 
-1. **Settings** tab: tick *The console is at someone else's place* and type the Internet address of **your** router (or a DNS name that follows it).
-2. In **your** router, forward port **UDP 8890** to your PC. Every router is different: look for "port forwarding" in its settings page.
-3. Send the settings to the console **while it is still at your place** (FTP only works on the same router).
-4. Run **Check requirements**: it tells you whether the address the console targets is really yours.
+This is the default since 1.0.0-beta.3: the app assumes the console is somewhere else.
+
+1. In **your** router, forward port **UDP 8890** to your PC. Every router is different: look for "port forwarding" in its settings page.
+2. **Console** tab: **Create the folder for the console**. The app finds your router's Internet address by itself (you can change it, or use a DNS name, in the **Settings** tab).
+3. Send this folder **privately** to the person who has the PS4: it contains the stream passwords.
+4. They follow `READ-ME.txt` (or `A-LIRE.txt`, `LEEME.txt`): with an FTP app on their phone, they put `config.ini` in `/data/ps4-live-share` on the console. Once only.
+5. Run **Check requirements**: it tells you whether the address the console targets is really yours.
+6. With Live Share Libre 01.02, they press **Triangle**: the console shows its IP address and tests whether your PC answers (stream started, port forwarded). *01.02 has not been tried on a real console yet.*
 
 Nothing needs to be set up in the other home's router.
 

@@ -56,6 +56,7 @@
       ul.append(ligneEtat(r.capture === 'active' ? 'ok' : 'attention', F('Capture (7520) : {}', mot[r.capture] || r.capture)));
       r.conseils.forEach((c) => ul.append(ligneEtat('erreur', T(c))));
     },
+    async pour_console() { const r = await api('pour_console'); dire(r.message); },
     async envoyer() { const r = await api('envoyer', {ip: $('ip-console').value.trim()}); dire(r.message); },
     async lien() {
       const r = await api('lien'); const p = $('lien'); p.hidden = false;

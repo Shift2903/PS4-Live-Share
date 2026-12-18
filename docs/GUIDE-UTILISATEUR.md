@@ -67,10 +67,14 @@ Il faut le refaire seulement si tu changes de délai, de ports, ou si l'adresse 
 ## 9. Si la console est chez quelqu'un d'autre
 > ⚠️ **Pas encore essayé en conditions réelles** : ce mode a seulement été simulé sur un PC. Le premier essai entre deux domiciles reste à faire.
 
-1. Onglet **Réglages** : coche *La console est chez quelqu'un d'autre* et écris l'adresse Internet de **ta** box (ou un nom DNS qui la suit).
-2. Dans **ta** box, redirige le port **UDP 8890** vers ton PC. Chaque box est différente : cherche « redirection de port » dans son interface.
-3. Renvoie les réglages à la console **pendant qu'elle est encore chez toi** (le FTP ne marche que sur la même box).
-4. Lance **Vérifier les prérequis** : il dit si l'adresse visée par la console est bien la tienne.
+C'est le réglage par défaut depuis la 1.0.0-beta.3 : l'application suppose que la console est ailleurs.
+
+1. Dans **ta** box, redirige le port **UDP 8890** vers ton PC. Chaque box est différente : cherche « redirection de port » dans son interface.
+2. Onglet **Console** : **Créer le dossier pour la console**. L'application trouve l'adresse Internet de ta box toute seule (tu peux la changer, ou mettre un nom DNS, dans l'onglet **Réglages**).
+3. Envoie ce dossier **en privé** à la personne qui a la PS4 : il contient les mots de passe du direct.
+4. Elle suit `A-LIRE.txt` (ou `READ-ME.txt`, `LEEME.txt`) : avec une appli FTP sur son téléphone, elle dépose `config.ini` dans `/data/ps4-live-share` sur la console. Une seule fois.
+5. Lance **Vérifier les prérequis** : il dit si l'adresse visée par la console est bien la tienne.
+6. Avec Live Share Libre 01.02, elle appuie sur **Triangle** : la console montre son adresse IP et teste si ton PC répond (direct démarré, port redirigé). *La 01.02 n'a pas encore été essayée sur une vraie console.*
 
 Rien n'est à régler dans la box de l'autre maison.
 

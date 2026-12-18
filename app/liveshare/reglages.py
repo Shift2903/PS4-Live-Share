@@ -10,7 +10,7 @@ from .systeme import est_prive
 
 DOSSIER_CONSOLE = "/data/ps4-live-share"
 DEFAUT = {
-    "console_a_distance": False,    # la console est-elle derrière une autre box ?
+    "console_a_distance": True,     # la console est-elle derrière une autre box ? Oui par défaut : c'est le cas le plus courant
     "spectateurs_a_distance": False,  # quelqu'un regarde-t-il depuis un autre réseau ?
     "ip_console": "",               # adresse de la console sur le réseau local
     "ip_pc": "",                    # vide : trouvée automatiquement

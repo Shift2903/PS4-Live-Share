@@ -18,6 +18,7 @@ from pathlib import Path
 
 from . import VERSION, chemins, console_ps4, progression, reseau, systeme
 from .journal import cacher, journal, ouvrir
+from . import pour_console
 from .reglages import Erreur, Reglages
 from .serveur import Direct
 
@@ -86,6 +87,11 @@ class Controle:
             raise Erreur("Ce PC n'est connecté à aucune box. Connecte-le, puis recommence.")
         if not self.reglages["console_a_distance"]:
             self.reglages.changer(ip_pc=ip)
+        elif not self.reglages["hote_public"]:
+            pub = systeme.adresse_publique()
+            if not pub:
+                raise Erreur("Adresse Internet de ta box introuvable. Tape-la dans l'onglet Réglages, puis recommence.")
+            self.reglages.changer(hote_public=pub)
         f = self.donnees / "config.ini"
         f.write_text(self.reglages.config_console(ip), encoding="utf-8", newline="\n")
         journal.info("réglages de la console écrits dans config.ini")
@@ -279,6 +285,19 @@ class Controle:
         os.startfile(self.dossier_journaux)
         return {"message": "Dossier des journaux ouvert."}
 
+    def pour_la_console(self, _=None):
+        """Console chez quelqu'un d'autre : dossier avec config.ini et les instructions, à lui envoyer."""
+        if self.reglages["console_a_distance"] and not self.reglages["hote_public"]:
+            self.preparer()
+        d = pour_console.ecrire(self.donnees / "pour-la-console", self.reglages.config_console(self.ip_pc()))
+        self.ouvrir(d)
+        journal.info("dossier pour la console écrit")
+        return {"dossier": str(d), "message": "Dossier prêt : envoie-le à la personne qui a la console, en privé "
+                "(il contient les mots de passe du direct). Elle suit A-LIRE.txt, READ-ME.txt ou LEEME.txt."}
+
+    def ouvrir(self, dossier):
+        os.startfile(dossier)
+
     def ouvrir_donnees(self, _=None):
         os.startfile(self.donnees)
         return {"message": "Dossier des données ouvert."}
@@ -292,7 +311,8 @@ class Controle:
 ACTIONS = {"etat": "etat", "avancement": "avancement", "preparer": "preparer", "verifier": "verifier", "detecter": "detecter",
            "tester": "tester", "envoyer": "envoyer_reglages", "reglages": "changer_reglages", "importer": "importer",
            "demarrer": "demarrer", "arreter": "arreter", "lien": "lien_spectateur", "diagnostic": "diagnostic",
-           "journaux": "ouvrir_journaux", "donnees": "ouvrir_donnees", "langue": "langue"}
+           "journaux": "ouvrir_journaux", "donnees": "ouvrir_donnees", "langue": "langue",
+           "pour_console": "pour_la_console"}
 LANGUES = ("fr", "en", "es")
 
 

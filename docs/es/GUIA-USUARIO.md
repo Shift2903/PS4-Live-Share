@@ -67,10 +67,14 @@ Solo hay que repetirlo si cambias el retardo o los puertos, o si cambia la direc
 ## 9. Si la consola está en casa de otra persona
 > ⚠️ **Aún no probado en condiciones reales**: este modo solo se ha simulado en un PC. Falta la primera prueba entre dos casas.
 
-1. Pestaña **Ajustes**: marca *La consola está en casa de otra persona* y escribe la dirección de Internet de **tu** router (o un nombre DNS que la siga).
-2. En **tu** router, redirige el puerto **UDP 8890** hacia tu PC. Cada router es diferente: busca «redirección de puertos» en su interfaz.
-3. Vuelve a enviar los ajustes a la consola **mientras todavía está en tu casa** (el FTP solo funciona en el mismo router).
-4. Pulsa **Comprobar requisitos**: te dice si la dirección a la que apunta la consola es de verdad la tuya.
+Es el ajuste por defecto desde la 1.0.0-beta.3: la aplicación supone que la consola está en otro sitio.
+
+1. En **tu** router, redirige el puerto **UDP 8890** hacia tu PC. Cada router es diferente: busca «redirección de puertos» en su interfaz.
+2. Pestaña **Consola**: **Crear la carpeta para la consola**. La aplicación encuentra sola la dirección de Internet de tu router (puedes cambiarla, o poner un nombre DNS, en la pestaña **Ajustes**).
+3. Envía esa carpeta **en privado** a la persona que tiene la PS4: contiene las contraseñas del directo.
+4. Sigue `LEEME.txt` (o `A-LIRE.txt`, `READ-ME.txt`): con una aplicación FTP en su teléfono, pone `config.ini` en `/data/ps4-live-share` en la consola. Una sola vez.
+5. Pulsa **Comprobar requisitos**: te dice si la dirección a la que apunta la consola es de verdad la tuya.
+6. Con Live Share Libre 01.02, pulsa **Triángulo**: la consola muestra su dirección IP y comprueba si tu PC responde (directo iniciado, puerto redirigido). *La 01.02 aún no se ha probado en una consola real.*
 
 No hay que configurar nada en el router de la otra casa.
 
