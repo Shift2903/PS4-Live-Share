@@ -1,0 +1,23 @@
+Composants d'autres projets inclus dans PS4 Live Share pour Windows
+===================================================================
+
+Chaque composant reste sous sa propre licence. Toutes ces licences permettent la redistribution.
+
+MediaMTX 1.22.1 (serveur vidéo, mediamtx.exe)       MIT          https://github.com/bluenviron/mediamtx
+  Texte complet : _internal/mediamtx/LICENSE. Fichier officiel, non modifié (SHA-256 vérifié au lancement).
+Python 3.12 (interpréteur embarqué)                 PSF-2.0      https://www.python.org
+  avec OpenSSL (Apache-2.0), libffi (MIT), zlib (zlib), bzip2, xz (domaine public / 0BSD),
+  et VCRUNTIME140.dll (bibliothèque Visual C++ redistribuable de Microsoft, fournie avec Python)
+pywebview 6.2                                        BSD-3-Clause https://github.com/r0x0r/pywebview
+pythonnet 3.2, clr_loader 0.3                        MIT          https://github.com/pythonnet/pythonnet
+cffi, pycparser                                      MIT-0 / BSD-3 https://github.com/python-cffi/cffi
+bottle 0.13, proxy_tools 0.1                         MIT
+typing_extensions                                    PSF-2.0
+Microsoft WebView2 SDK (Microsoft.Web.WebView2.*.dll, fournis par pywebview)
+                                                     licence du SDK WebView2 de Microsoft, qui autorise leur
+                                                     distribution avec une application : https://aka.ms/webview2
+PyInstaller (programme de lancement)                 GPL-2.0 avec exception pour le programme de lancement
+                                                     (permet de distribuer l'exécutable produit)
+
+Non inclus : le moteur WebView2 lui-même (déjà présent dans Windows 10/11 récents, installé par Microsoft),
+aucun fichier de Sony, aucun fichier de la PS4.

@@ -48,3 +48,7 @@ desktop.ini
 
 # réglages réels de la console (secrets)
 emitter/ps4/config.ini
+
+# application Windows construite (outils-dev/construire_app.py)
+/build/
+/dist/

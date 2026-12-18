@@ -1,0 +1,17 @@
+{
+ "console_a_distance": false,
+ "spectateurs_a_distance": false,
+ "ip_console": "192.168.1.20",
+ "ip_pc": "192.168.1.10",
+ "hote_public": "",
+ "delai_ms": 3000,
+ "max_spectateurs": 4,
+ "port_srt": 8890,
+ "port_page": 8088,
+ "port_video": 8189,
+ "certificat": "",
+ "cle": "",
+ "mot_de_passe": "EXEMPLE-cree-au-hasard-par-l-application",
+ "phrase": "EXEMPLE-cree-au-hasard-par-l-application",
+ "code_spectateur": "EXEMPLE-cree-au-hasard-par-l-application"
+}

@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PS4 Live Share</title>
+<link rel="icon" href="logo.svg">
+<link rel="stylesheet" href="app.css">
+<meta name="jeton" content="__JETON__">
+<script src="app.js" defer></script>
+</head>
+<body>
+<header class="haut">
+  <div class="marque"><img src="logo.svg" alt=""><span>PS4 Live Share</span><small id="version"></small></div>
+  <nav id="onglets">
+    <button data-onglet="direct" class="actif">Direct</button>
+    <button data-onglet="console">Console</button>
+    <button data-onglet="reseau">Réseau</button>
+    <button data-onglet="reglages">Réglages</button>
+    <button data-onglet="avancement">Avancement</button>
+    <button data-onglet="aide">Aide</button>
+  </nav>
+  <div id="pastille" class="pastille arrete"><i></i><span>Arrêté</span></div>
+</header>
+
+<div id="avis" class="bandeau" hidden></div>
+
+<main>
+<!-- ======================= DIRECT ======================= -->
+<section id="direct" class="onglet actif">
+  <div class="grille">
+    <div class="ecran">
+      <iframe id="lecteur" title="Lecteur du direct" allow="autoplay; fullscreen" hidden></iframe>
+      <div id="ecran-vide" class="ecran-vide">
+        <div class="cercle"></div>
+        <p id="ecran-texte">Le direct est arrêté.</p>
+      </div>
+    </div>
+    <aside class="carte">
+      <h2>Étapes</h2>
+      <ol class="etapes">
+        <li id="e-preparer"><b>Préparer</b> une seule fois : crée les mots de passe et les réglages de la console.
+          <div class="ligne"><button class="btn" data-action="preparer">Installer / Préparer</button><button class="btn discret" data-action="verifier">Vérifier les prérequis</button></div></li>
+        <li><b>Démarrer</b> la réception sur ce PC.
+          <div class="ligne"><button id="b-demarrer" class="btn principal" data-action="demarrer">Démarrer le direct</button><button id="b-arreter" class="btn danger" data-action="arreter" disabled>Arrêter le direct</button></div></li>
+        <li><b>Sur la PS4</b> (jailbreak actif) : ouvrir l'application <b>Live Share</b>, attendre « Live Share est lancé », puis jouer.</li>
+      </ol>
+      <dl class="mesures">
+        <div><dt>État</dt><dd id="m-etat">Arrêté</dd></div>
+        <div><dt>Débit reçu</dt><dd id="m-debit">–</dd></div>
+        <div><dt>Aller-retour</dt><dd id="m-rtt">–</dd></div>
+        <div><dt>Paquets perdus</dt><dd id="m-pertes">–</dd></div>
+        <div><dt>Spectateurs</dt><dd id="m-spect">–</dd></div>
+        <div><dt>Durée</dt><dd id="m-duree">–</dd></div>
+      </dl>
+      <canvas id="graphe" width="320" height="70" aria-label="Débit des deux dernières minutes"></canvas>
+      <div class="ligne"><button class="btn discret" data-action="lien">Lien pour un spectateur</button><button class="btn discret" data-action="journaux">Journaux</button></div>
+      <p id="lien" class="petit" hidden></p>
+    </aside>
+  </div>
+  <div id="verif" class="carte" hidden><h2>Prérequis</h2><ul id="verif-liste" class="liste-etat"></ul></div>
+</section>
+
+<!-- ======================= CONSOLE ======================= -->
+<section id="console" class="onglet">
+  <div class="carte">
+    <h2>Trouver la PS4</h2>
+    <p class="muted">La recherche pose la même question que l'application officielle PS Remote Play, sur ta box seulement. Elle ne lance rien sur la console.</p>
+    <div class="ligne"><button class="btn" data-action="detecter">Détecter la PS4</button></div>
+    <ul id="consoles" class="liste-etat"></ul>
+    <p id="detect-expl" class="muted" hidden></p>
+    <label class="champ">Adresse IP de la PS4 <input id="ip-console" placeholder="par ex. 192.168.1.20" inputmode="decimal" autocomplete="off"></label>
+    <div class="ligne"><button class="btn" data-action="tester">Tester la connexion</button><button class="btn discret" data-action="envoyer">Envoyer les réglages à la console</button></div>
+    <ul id="test-console" class="liste-etat"></ul>
+    <p class="petit">Testés : le FTP de GoldHEN (port 2121) et la capture (port 7520). Le port 9090 n'est jamais touché : une connexion vide y bloque le chargeur de la console.</p>
+  </div>
+</section>
+
+<!-- ======================= RÉSEAU ======================= -->
+<section id="reseau" class="onglet">
+  <div class="carte">
+    <h2>Diagnostic du réseau</h2>
+    <p class="muted">Mesure la connexion <b>de ce PC</b> : latence, gigue, pertes, coupures, débits. Le Wi-Fi de la console n'est pas mesuré (elle est seulement « pinguée » si son adresse est connue).</p>
+    <div class="ligne"><button class="btn" data-action="diagnostic" data-mode="rapide">Test rapide (≈ 30 s)</button><button class="btn discret" data-action="diagnostic" data-mode="approfondi">Test approfondi (≈ 3 min)</button></div>
+    <div class="barre"><i id="diag-barre"></i></div><p id="diag-etape" class="petit"></p>
+    <div id="diag-res" hidden>
+      <div class="note"><span id="diag-note">–</span><small>/100 pour le direct</small></div>
+      <ul id="diag-avis" class="avis"></ul>
+      <table id="diag-table"></table>
+      <p class="petit">Débits mesurés avec le service public de Cloudflare (speed.cloudflare.com). Un bon résultat ici ne prouve pas que le Wi-Fi de la console est bon.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= RÉGLAGES ======================= -->
+<section id="reglages" class="onglet">
+  <form id="form-reglages" class="carte">
+    <h2>Où sont la console et les spectateurs ?</h2>
+    <label class="case"><input type="checkbox" name="console_a_distance"> La console est chez quelqu'un d'autre (autre box)</label>
+    <label class="case"><input type="checkbox" name="spectateurs_a_distance"> Des spectateurs regardent depuis une autre box ou en 4G/5G</label>
+    <label class="champ">Adresse Internet de ma box (adresse ou nom DNS) <input name="hote_public" placeholder="par ex. direct.exemple.fr" autocomplete="off"></label>
+    <p class="petit">Seulement pour les deux cases ci-dessus. Il faudra alors rediriger des ports dans ta box : la vérification des prérequis dit lesquels.</p>
+    <h2>Direct</h2>
+    <label class="champ">Délai de sécurité <select name="delai_ms"><option value="1000">1 s (même box, Wi-Fi excellent)</option><option value="2000">2 s</option><option value="3000">3 s (conseillé, Internet)</option></select></label>
+    <label class="champ">Spectateurs au maximum <input name="max_spectateurs" type="number" min="1" max="20"></label>
+    <details><summary>Ports (avancé)</summary>
+      <label class="champ">SRT, console vers PC (UDP) <input name="port_srt" type="number"></label>
+      <label class="champ">Page des spectateurs (TCP) <input name="port_page" type="number"></label>
+      <label class="champ">Vidéo WebRTC (UDP et TCP) <input name="port_video" type="number"></label>
+    </details>
+    <div class="ligne"><button class="btn principal" type="submit">Enregistrer</button><button class="btn discret" type="button" data-action="donnees">Dossier des données</button></div>
+    <h2>Reprendre une console déjà réglée</h2>
+    <p class="petit">Colle ici le contenu d'un ancien config.ini : l'application reprend ses mots de passe, la console n'a rien à changer.</p>
+    <textarea id="import" rows="3" spellcheck="false"></textarea>
+    <div class="ligne"><button class="btn discret" type="button" data-action="importer">Reprendre ce config.ini</button></div>
+  </form>
+</section>
+
+<!-- ======================= AVANCEMENT ======================= -->
+<section id="avancement" class="onglet">
+  <div class="carte">
+    <h2>Avancement réel du projet <span id="av-pct"></span></h2>
+    <div class="barre grosse"><i id="av-barre"></i></div>
+    <p class="petit">Calcul : chaque fonction compte selon son poids. Validé sur PS4 = 100 %, validé sur PC seulement = 70 %, préparé sans test = 30 %, à faire = 0.</p>
+    <table id="av-table"></table>
+  </div>
+</section>
+
+<!-- ======================= AIDE ======================= -->
+<section id="aide" class="onglet">
+  <div class="carte texte">
+    <h2>Si ça ne marche pas</h2>
+    <dl class="faq">
+      <dt>« En attente de la console » ne change pas</dt><dd>Sur la PS4 : jailbreak actif, GoldHEN et BinLoader activés, puis ouvrir Live Share. Après un arrêt complet de la console, il faut refaire le jailbreak. Vérifie aussi que l'adresse du PC n'a pas changé (bouton Vérifier).</dd>
+      <dt>Windows demande l'autorisation du pare-feu</dt><dd>Pour « mediamtx » ou « PS4 Live Share » : coche <b>Réseaux privés</b> et accepte. Sans ça, la console ne peut pas envoyer l'image.</dd>
+      <dt>L'image se fige souvent</dt><dd>Lance le diagnostic du réseau. Mets le délai à 3 s. Rapproche la console de la box : la PS4 Fat n'a que le Wi-Fi 2,4 GHz.</dd>
+      <dt>« Port déjà utilisé »</dt><dd>Une autre copie de l'application ou l'ancien lanceur tourne encore. Ferme-le.</dd>
+      <dt>Un spectateur à distance ne voit rien</dt><dd>Les redirections de ports de la box manquent, ou son réseau bloque l'UDP. Il peut essayer en 4G/5G.</dd>
+      <dt>La console s'éteint</dt><dd>Arrête les essais. Le projet ne peut pas garantir qu'un programme maison ne fera jamais planter une PS4. Lis docs/RISQUES-CONSOLE.md.</dd>
+    </dl>
+    <p class="muted">Pas de son dans cette version. Journaux : bouton « Journaux » ; ils ne contiennent jamais les mots de passe.</p>
+  </div>
+</section>
+</main>
+<div id="toast" class="toast" hidden></div>
+</body>
+</html>

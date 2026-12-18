@@ -12,6 +12,22 @@ Regarder sur son PC, en direct par Internet, l'écran d'une PS4 jailbreakée : *
 >
 > Un jailbreak peut faire planter une console et faire perdre des données. Sauvegarde tes parties, et n'essaie jamais sur une console qui n'est pas à toi sans l'accord de son propriétaire. Aucune garantie.
 
+## Ce que ça fait, ce que ça ne fait pas
+| Oui | Non |
+|---|---|
+| Écran de la PS4 en direct sur un PC Windows, 720p60, 1 à 3 s de décalage | **pas de son** (pas dans cette version) |
+| Console chez toi ; chez quelqu'un d'autre par Internet (**prévu, pas encore essayé entre deux domiciles**) | pas de contrôle de la console (ce n'est pas Remote Play) |
+| Amis qui regardent depuis chez eux ou en 4G/5G, avec un code (**simulé seulement** dans l'application) | pas de Twitch ni YouTube |
+| Gratuit : ton PC sert de serveur ; un serveur loué est possible | ne marche pas sans jailbreak (GoldHEN) |
+
+## Application Windows (nouveau, bêta)
+Une fenêtre pour tout faire : préparer, vérifier, trouver la PS4, envoyer ses réglages, démarrer le direct, le regarder, partager un lien, diagnostiquer le réseau, lire les journaux. Une barre d'avancement montre honnêtement ce qui est validé sur PS4, sur PC seulement, ou pas encore.
+
+- **Guide pour débutant :** [docs/GUIDE-UTILISATEUR.md](docs/GUIDE-UTILISATEUR.md)
+- **Télécharger :** pas encore publiée. En attendant : `python app/lancer.py` (voir [docs/DEVELOPPEURS.md](docs/DEVELOPPEURS.md)).
+- **État :** testée sur PC avec une fausse console et un réseau simulé : 34 tests automatiques et une campagne de 5 h, 171 scénarios réussis sur 171 ([rapport](docs/TESTS.md)). **Jamais encore utilisée avec une vraie PS4, ni entre deux vrais domiciles** : le premier essai est décrit dans [docs/ESSAI-REEL.md](docs/ESSAI-REEL.md).
+- **Avancement : 75 %**, calculé à partir des validations réellement faites ([`app/progression.json`](app/progression.json)) : une fonction validée sur PS4 compte 1, validée sur PC seulement 0,7, préparée 0,3, à faire 0.
+
 ## Comment ça marche
 ```mermaid
 flowchart LR
@@ -53,16 +69,18 @@ Si ça marche chez toi, ou si tu veux reprendre le projet, dis-le aussi dans les
 | Émetteur 0.3 sur PS4 Fat 14.00, 30 min sur l'écran d'accueil | aucune coupure |
 | Émetteur 0.2 en jeu, 30 min, Wi-Fi moyen | 6 coupures ; la version 0.3 a été faite pour ça |
 | Jeu lancé puis quitté, mode repos puis réveil | le direct continue ou repart |
-| Réception par Internet, PC en 4G | fonctionne, avec une coupure de 11 s et quelques gels |
+| Réception par Internet : console et PC à la maison, téléphone en 4G, ancien lanceur | fonctionne, avec une coupure de 11 s et quelques gels |
 | Live Share Libre 01.01 : ouverture pendant un partage, arrêt, reprise | fonctionne |
 | Live Share Libre 01.01 ouverte en premier après un redémarrage | **pas testé** |
 | Émetteur 0.3 pendant 30 min en jeu | **pas testé** |
 | Autre modèle de PS4, autre firmware | **pas testé** |
+| Console et spectateur dans deux domiciles différents | **pas testé** |
+| Application Windows 1.0 bêta avec la vraie console | **pas testé** (fausse console et réseau simulé seulement, [rapport](docs/TESTS.md)) |
 
 ## Limites
 - **Pas de son** : la capture ne le permet pas sur PS4. [Pourquoi](docs/SUITE.md).
-- 720p60 seulement. Un seul PC regarde, et il doit rester allumé.
-- Un port à ouvrir dans la box du PC : UDP 8890.
+- 720p60 seulement. Le PC qui reçoit doit rester allumé.
+- Console ailleurs : un port à ouvrir dans la box du PC (UDP 8890). Spectateurs ailleurs : TCP 8088 et UDP/TCP 8189.
 - GoldHEN et BinLoader à réactiver après chaque arrêt complet de la console.
 
 ## L'histoire du projet
@@ -72,6 +90,7 @@ Si ça marche chez toi, ou si tu veux reprendre le projet, dis-le aussi dans les
 4. **L'icône sur la PS4.** Plus besoin de PC pour lancer le partage. Un bug amusant : la même option réseau n'a pas la même valeur sous Linux et sur PS4, ce qui coupait les programmes envoyés.
 5. **La capture qui s'arrêtait.** Quitter un jeu pouvait l'arrêter pour de bon : une [petite modification](pbs-reprise/PBS-REPRISE.md) la fait repartir. Testée sur PC, jamais vue à l'œuvre sur la console.
 6. **Live Share Libre.** Une première version avec des réglages à la manette a été abandonnée après l'extinction de la console. La suivante ne contient que des programmes déjà utilisés, et sa construction échoue si l'un d'eux change.
+7. **L'application Windows.** Tout le côté PC réuni dans une fenêtre, avec une campagne de tests de plusieurs heures sur réseau simulé, sans toucher à la console.
 
 ## Ce que contient le dépôt
 | Dossier | Contenu |
@@ -82,9 +101,11 @@ Si ça marche chez toi, ou si tu veux reprendre le projet, dis-le aussi dans les
 | [`hebergement/`](hebergement/) | réception sur le PC, et variante sur serveur loué |
 | `cloud/`, `website/` | première version : relais et site |
 | [`tests/`](tests/), [`tools/`](tools/) | tests sans console, outils réseau et DNS |
-| [`docs/`](docs/) | [contrat vidéo](docs/SPEC-SOURCE.md), [état et suite](docs/SUITE.md), analyses |
+| [`app/`](app/) | **application Windows** (Python) et son interface |
+| [`docs/`](docs/) | [guide utilisateur](docs/GUIDE-UTILISATEUR.md), [développeurs](docs/DEVELOPPEURS.md), [schémas](docs/SCHEMAS.md), [risques pour la console](docs/RISQUES-CONSOLE.md), [tests](docs/TESTS.md), [bugs connus](docs/BUGS-CONNUS.md), [feuille de route](docs/FEUILLE-DE-ROUTE.md), [contrat vidéo](docs/SPEC-SOURCE.md) |
 
 ```
+python -m unittest tests/app/test_app.py   # application Windows, sans console
 python tests/libre/test_installer.py      # installateur, contre une fausse console
 python tests/static/check_config.py       # cohérence des fichiers
 python3 tests/icone/test_lancement.py     # logique de l'application, sous Linux ou WSL
@@ -92,6 +113,8 @@ python3 tests/icone/test_lancement.py     # logique de l'application, sous Linux
 
 ## Sécurité
 Aucun mot de passe ni adresse réelle n'est dans ce dépôt : ils sont créés sur ton PC et restent sur ton PC et ta console. Ne publie jamais `config.ini`, `mediamtx.yml` ni `secrets.txt`. Les noms en `ondewave.fr` sont ceux du projet d'origine : remplace-les par les tiens.
+
+Contribuer : [CONTRIBUTING.md](CONTRIBUTING.md). Faille de sécurité : [SECURITY.md](SECURITY.md).
 
 ## Licence et crédits
 [GPL-3.0-or-later](LICENSE), car le projet s'appuie sur du code sous cette licence.

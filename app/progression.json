@@ -1,0 +1,97 @@
+{
+ "_lisezmoi": "Avancement réel du projet. Chaque fonction a un poids et un état. Points par état : a_faire 0, prepare 0.3, valide_pc 0.7, valide_ps4 1. Modifier seulement après un vrai test.",
+ "version": "1.0.0-beta.1",
+ "fonctions": [
+  {
+   "nom": "Application Windows (interface, réglages, journaux)",
+   "poids": 10,
+   "etat": "valide_pc",
+   "besoin": "",
+   "note": "Testée sur Windows 10 seulement."
+  },
+  {
+   "nom": "Réception SRT chiffrée (MediaMTX)",
+   "poids": 15,
+   "etat": "valide_pc",
+   "besoin": "",
+   "note": "MediaMTX 1.22.1 a reçu la vraie console le 17/12/2026, mais par l'ancien lanceur. Dans cette application : fausse console seulement."
+  },
+  {
+   "nom": "Lecteur WebRTC intégré",
+   "poids": 10,
+   "etat": "valide_pc",
+   "besoin": "",
+   "note": "Même lecteur que celui utilisé avec la console ; dans l'application, testé avec une fausse console."
+  },
+  {
+   "nom": "Capture d'écran sur la PS4 (PBS modifié)",
+   "poids": 15,
+   "etat": "valide_ps4",
+   "besoin": "PS4",
+   "note": "Une seule console testée : PS4 Fat 14.00, GoldHEN 2.4b18.14. Expérimental."
+  },
+  {
+   "nom": "Émetteur PS4 0.3 (SRT, reprise après coupure)",
+   "poids": 15,
+   "etat": "valide_ps4",
+   "besoin": "PS4",
+   "note": "Plus de 3 min en direct sur console. 30 min en jeu pas encore refaites avec la 0.3."
+  },
+  {
+   "nom": "Démarrage sans risque sur la console",
+   "poids": 10,
+   "etat": "prepare",
+   "besoin": "PS4",
+   "note": "Extinctions observées au lancement du jailbreak et de Live Share Libre 01.00. Cause non prouvée."
+  },
+  {
+   "nom": "Détection de la PS4 et test des ports",
+   "poids": 5,
+   "etat": "valide_pc",
+   "besoin": "PS4",
+   "note": "Testée avec une fausse console. Jamais essayée avec la vraie."
+  },
+  {
+   "nom": "Envoi des réglages à la console (FTP)",
+   "poids": 5,
+   "etat": "valide_pc",
+   "besoin": "PS4",
+   "note": "Testé avec un faux serveur FTP. L'ancien installateur l'a fait sur la vraie console."
+  },
+  {
+   "nom": "Diagnostic réseau et test de débit",
+   "poids": 5,
+   "etat": "valide_pc",
+   "besoin": "",
+   "note": "Mesure le PC, jamais la console."
+  },
+  {
+   "nom": "Spectateurs à distance (PC personnel)",
+   "poids": 5,
+   "etat": "valide_pc",
+   "besoin": "Deux réseaux réels",
+   "note": "Simulé sur un seul PC. Jamais essayé entre deux domiciles."
+  },
+  {
+   "nom": "Console sur un autre réseau (Internet)",
+   "poids": 5,
+   "etat": "valide_pc",
+   "besoin": "",
+   "note": "Essai réel en 4G le 17/12/2026 avec l'ancien lanceur (gels dus à la 4G). Dans cette application : simulé seulement."
+  },
+  {
+   "nom": "Son",
+   "poids": 0,
+   "etat": "a_faire",
+   "besoin": "PS4",
+   "note": "Pas dans cette version."
+  },
+  {
+   "nom": "Autres firmwares et modèles de PS4",
+   "poids": 0,
+   "etat": "a_faire",
+   "besoin": "PS4",
+   "note": "Non vérifié."
+  }
+ ]
+}

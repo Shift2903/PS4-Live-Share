@@ -1,0 +1,22 @@
+PS4 Live Share pour Windows (version bêta)
+==========================================
+
+1. Décompresse tout le dossier où tu veux (par exemple dans Documents).
+2. Double-clique sur PS4LiveShare.exe.
+3. Dans l'application : « Installer / Préparer », puis « Vérifier les prérequis ».
+4. « Démarrer le direct », puis ouvre Live Share sur la PS4 (jailbreak actif).
+
+La première fois, Windows peut demander l'autorisation du pare-feu pour « mediamtx » :
+coche « Réseaux privés » et accepte. Sans cela, la console ne peut pas envoyer l'image.
+
+Windows SmartScreen peut afficher « Windows a protégé votre ordinateur » : l'application
+n'est pas signée (signer coûte de l'argent). « Informations complémentaires » > « Exécuter quand même ».
+
+Pas de son dans cette version. Ce programme ne peut pas garantir qu'une PS4 ne s'éteindra
+jamais : lis docs/RISQUES-CONSOLE.md sur la page du projet avant d'essayer.
+
+Tes réglages et tes journaux sont dans %LOCALAPPDATA%\PS4LiveShare.
+Pour tout supprimer : ferme l'application, efface ce dossier-ci et ce dossier-là.
+
+Code source et documentation : https://github.com/Shift2903/PS4-Live-Share
+Licence : GPL-3.0 (voir LICENCE-GPL-3.0.txt). Composants inclus : LICENCES-TIERS.txt.
