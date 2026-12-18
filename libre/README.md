@@ -3,19 +3,20 @@ Envoie l'écran d'une PS4 jailbreakée vers **ton PC**, en 720p à 60 images par
 
 ## Avant de commencer
 - Une PS4 avec GoldHEN, son option **BinLoader** et son serveur **FTP**. Essais réels seulement sur une PS4 Fat en **14.00**. La capture annonce aussi 6.72, 11.00 et 14.02 ; les autres versions sont refusées.
-- Ce projet sur ton PC : sur GitHub, **Code → Download ZIP**, puis décompresse-le.
-- Un PC Windows avec [Python 3](https://www.python.org/downloads/) (coche « Add python.exe to PATH »).
+- Un PC Windows 10 ou 11 avec l'**[application PS4 Live Share](https://github.com/Shift2903/PS4-Live-Share/releases/tag/v1.0.0-beta.1)** (ZIP à dézipper, rien d'autre à installer).
 - Un envoi Internet stable du côté de la console : environ 5 Mb/s, 10 pour être tranquille.
 
 > **N'utilise jamais la version 01.00 :** une PS4 s'est éteinte d'un coup à son ouverture. Voir [l'analyse](../docs/PLANTAGE-LIBRE-01.00.md). La 01.01 ne contient que des programmes déjà utilisés sur une vraie console. Le risque d'un plantage n'est jamais nul sur une console jailbreakée : **sauvegarde tes parties avant.**
 
 ## Installation
 1. Sur la console, active GoldHEN, BinLoader et le serveur FTP. Installe [`LiveShareLibre-01.01.pkg`](telechargement/LiveShareLibre-01.01.pkg), **sans l'ouvrir**.
-2. Sur le PC, ouvre `Live-Share-Libre.cmd` et réponds aux questions. Il crée les mots de passe, les envoie à la console (sur ton réseau, par FTP, qui n'est pas chiffré), puis ouvre le lecteur.
+2. Sur le PC, ouvre `PS4LiveShare.exe` : **Préparer**, onglet Console > **Détecter** > **Envoyer les réglages**, puis **Démarrer le direct**. Les mots de passe sont créés sur ton PC et envoyés à la console par FTP, sur ton réseau. Détails : [guide pas à pas](../docs/GUIDE-UTILISATEUR.md).
 3. Attends 2 minutes après l'activation de GoldHEN, puis ouvre **Live Share Libre** sur la console.
 4. Tu peux ensuite couper le serveur FTP de GoldHEN.
 
-Ensuite, il suffit d'ouvrir `Live-Share-Libre.cmd` sur le PC et l'application sur la console.
+Ensuite, il suffit de cliquer sur « Démarrer le direct » sur le PC et d'ouvrir l'application sur la console.
+
+**Ancienne méthode, sans l'application Windows :** télécharge le projet (**Code → Download ZIP**), installe [Python 3](https://www.python.org/downloads/) et ouvre `Live-Share-Libre.cmd`. Les sections ci-dessous sur le délai et l'installateur concernent cette méthode.
 
 ## Regarder par Internet
 Dans la box du PC, ouvre **un seul port : UDP 8890 vers l'adresse de ce PC**, et donne au PC une adresse fixe dans la box. Choisis « ailleurs, par Internet » dans l'installateur. Si l'adresse de ta box change, utilise un nom de domaine qui la suit, ou relance `Live-Share-Libre.cmd --refaire`. Ça ne marche pas si ton opérateur partage ton adresse IPv4 avec d'autres clients (CGNAT).
@@ -46,9 +47,10 @@ Image fixe : 720p60, 10 Mb/s demandés (le débit réel est souvent plus bas). L
 |---|---|---|
 | Programmes (application, capture, émetteur 0.3, arrêt) | oui | oui, dans l'icône 01.02, dont ils sont la copie exacte |
 | Live Share Libre 01.01 : ouverture pendant un partage, arrêt, reprise | oui | oui |
-| Live Share Libre 01.01 ouverte en premier après un redémarrage | oui | **pas encore** |
+| Live Share Libre 01.01 ouverte en premier après un redémarrage | oui | oui (18/12/2026) |
 | Délai de 3 s | oui | oui |
-| Délai de 1 ou 2 s, installateur | oui | **pas encore** |
+| Délai de 1 ou 2 s, installateur `Live-Share-Libre.cmd` | oui | **pas encore** |
+| Avec l'application Windows (réglages envoyés par elle, direct, arrêt) | oui | oui (18/12/2026) |
 
 Après ces essais, la console s'est éteinte plusieurs fois au lancement du jailbreak, et les essais ont été arrêtés.
 

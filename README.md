@@ -6,11 +6,18 @@ Regarder sur son PC, en direct par Internet, l'écran d'une PS4 jailbreakée : *
 ![Aperçu de l’écran « Live Share est lancé »](docs/images/ecran-lance.png)
 
 > [!WARNING]
-> **Projet expérimental, essais sur console arrêtés le 17/12/2026.**
+> **Projet expérimental**, essayé sur une seule console (PS4 Fat, 14.00).
 > - Une PS4 s'est éteinte d'un coup à l'ouverture de Live Share Libre **01.00**, jamais publiée. La cause n'est [pas prouvée](docs/PLANTAGE-LIBRE-01.00.md).
 > - Plus tard, la même console s'est éteinte plusieurs fois au lancement du jailbreak, avant l'ouverture de Live Share.
 >
 > Un jailbreak peut faire planter une console et faire perdre des données. Sauvegarde tes parties, et n'essaie jamais sur une console qui n'est pas à toi sans l'accord de son propriétaire. Aucune garantie.
+
+## Pour commencer (débutant)
+1. **Sur la PS4** (jailbreak GoldHEN) : installe [**LiveShareLibre-01.01.pkg**](https://github.com/Shift2903/PS4-Live-Share/raw/main/libre/telechargement/LiveShareLibre-01.01.pkg).
+2. **Sur le PC Windows** : télécharge l'**[application PS4 Live Share](https://github.com/Shift2903/PS4-Live-Share/releases/tag/v1.0.0-beta.1)** (fichier ZIP), dézippe-la et lance `PS4LiveShare.exe`.
+3. Suis le **[guide pas à pas](docs/GUIDE-UTILISATEUR.md)** : l'application trouve la console, lui envoie ses réglages et affiche le direct.
+
+Compte 20 minutes la première fois. Tu n'as besoin d'aucun autre fichier du dépôt.
 
 ## Ce que ça fait, ce que ça ne fait pas
 | Oui | Non |
@@ -25,9 +32,9 @@ Une fenêtre pour tout faire : préparer, vérifier, trouver la PS4, envoyer ses
 
 - **Guide pour débutant :** [docs/GUIDE-UTILISATEUR.md](docs/GUIDE-UTILISATEUR.md)
 - **Sur la console :** l'application Windows est faite pour [Live Share Libre](libre/README.md) 01.01, à installer sur la PS4.
-- **Télécharger :** pas encore publiée. En attendant : `python app/lancer.py` (voir [docs/DEVELOPPEURS.md](docs/DEVELOPPEURS.md)).
-- **État :** testée sur PC avec une fausse console et un réseau simulé : 34 tests automatiques et une campagne de 5 h, 171 scénarios réussis sur 171 ([rapport](docs/TESTS.md)). **Jamais encore utilisée avec une vraie PS4, ni entre deux vrais domiciles** : le premier essai est décrit dans [docs/ESSAI-REEL.md](docs/ESSAI-REEL.md).
-- **Avancement : 75 %**, calculé à partir des validations réellement faites ([`app/progression.json`](app/progression.json)) : une fonction validée sur PS4 compte 1, validée sur PC seulement 0,7, préparée 0,3, à faire 0.
+- **Télécharger :** [version 1.0 bêta 1](https://github.com/Shift2903/PS4-Live-Share/releases/tag/v1.0.0-beta.1) (ZIP pour Windows 10/11, avec son empreinte SHA-256). Depuis les sources : `python app/lancer.py` (voir [docs/DEVELOPPEURS.md](docs/DEVELOPPEURS.md)).
+- **État :** testée sur PC avec une fausse console et un réseau simulé : 34 tests automatiques et une campagne de 5 h, 171 scénarios réussis sur 171 ([rapport](docs/TESTS.md)). **Essayée avec la vraie PS4 le 18/12/2026**, comme le ferait un nouvel utilisateur (voir le tableau plus bas). **Jamais encore essayée entre deux domiciles.**
+- **Avancement : 88 %**, calculé à partir des validations réellement faites ([`app/progression.json`](app/progression.json)) : une fonction validée sur PS4 compte 1, validée sur PC seulement 0,7, préparée 0,3, à faire 0.
 
 ## Comment ça marche
 ```mermaid
@@ -51,16 +58,16 @@ flowchart LR
 |---|---|---|
 | Pour qui | la version d'origine, à usage personnel | la version à installer soi-même |
 | Dossier | [`icone-ps4/`](icone-ps4/) | [`libre/`](libre/) |
-| Sur le PC | `Regarder-le-direct.cmd`, réglages préparés à la main | `Live-Share-Libre.cmd` : crée les mots de passe, les envoie à la console, ouvre le lecteur |
+| Sur le PC | `Regarder-le-direct.cmd`, réglages préparés à la main | **l'[application Windows](https://github.com/Shift2903/PS4-Live-Share/releases/tag/v1.0.0-beta.1)** (conseillé), ou l'ancien `Live-Share-Libre.cmd` |
 | Délai | 3 s | 1, 2 ou 3 s, choisi sur le PC |
 | Programmes sur la PS4 | capture, émetteur, arrêt | **exactement les mêmes** |
-| État | utilisée sur une vraie console | en cours : ouverture, arrêt et reprise essayés une fois |
+| État | utilisée sur une vraie console | essayée sur une vraie console avec l'application Windows, y compris ouverte en premier après un redémarrage (18/12/2026) |
 
 ### Télécharger
-**[LiveShareLibre-01.01.pkg](https://github.com/Shift2903/PS4-Live-Share/raw/main/libre/telechargement/LiveShareLibre-01.01.pkg)** (6,6 Mo, version d'essai) puis suis le **[guide d'installation](libre/README.md)**. Le PC a aussi besoin du reste du projet : **Code → Download ZIP**.
+**[LiveShareLibre-01.01.pkg](https://github.com/Shift2903/PS4-Live-Share/raw/main/libre/telechargement/LiveShareLibre-01.01.pkg)** (6,6 Mo, version d'essai) pour la console, et l'**[application Windows](https://github.com/Shift2903/PS4-Live-Share/releases/tag/v1.0.0-beta.1)** pour le PC. Ensuite, suis le **[guide pas à pas](docs/GUIDE-UTILISATEUR.md)**.
 
 > [!CAUTION]
-> Essayé sur **une seule console** (PS4 Fat, 14.00), pendant quelques minutes, et **jamais ouvert en premier après un redémarrage**. Il peut faire planter ta PS4. Si elle s'éteint, ne réessaie pas en boucle : [raconte ce qui s'est passé](https://github.com/Shift2903/PS4-Live-Share/issues).
+> Essayé sur **une seule console** (PS4 Fat, 14.00), quelques minutes à chaque fois. Il peut faire planter ta PS4. Si elle s'éteint, ne réessaie pas en boucle : [raconte ce qui s'est passé](https://github.com/Shift2903/PS4-Live-Share/issues).
 
 Si ça marche chez toi, ou si tu veux reprendre le projet, dis-le aussi dans les [issues](https://github.com/Shift2903/PS4-Live-Share/issues), avec ton modèle de PS4 et ton firmware. Ce qui manque le plus : des essais sur d'autres consoles, 30 minutes en jeu, et le son.
 
@@ -72,11 +79,11 @@ Si ça marche chez toi, ou si tu veux reprendre le projet, dis-le aussi dans les
 | Jeu lancé puis quitté, mode repos puis réveil | le direct continue ou repart |
 | Réception par Internet : console et PC à la maison, téléphone en 4G, ancien lanceur | fonctionne, avec une coupure de 11 s et quelques gels |
 | Live Share Libre 01.01 : ouverture pendant un partage, arrêt, reprise | fonctionne |
-| Live Share Libre 01.01 ouverte en premier après un redémarrage | **pas testé** |
+| Live Share Libre 01.01 ouverte en premier après un redémarrage complet de la console | fonctionne (18/12/2026), image fluide |
 | Émetteur 0.3 pendant 30 min en jeu | **pas testé** |
 | Autre modèle de PS4, autre firmware | **pas testé** |
 | Console et spectateur dans deux domiciles différents | **pas testé** |
-| Application Windows 1.0 bêta avec la vraie console | **pas testé** (fausse console et réseau simulé seulement, [rapport](docs/TESTS.md)) |
+| Application Windows 1.0 bêta + Live Share Libre, parcours complet d'un nouvel utilisateur (préparer, trouver la console, envoyer les réglages, direct, arrêt) | fonctionne (18/12/2026), image 3 s après la connexion, arrêt propre ([détails](docs/TESTS.md#7-essais-réels-avec-la-ps4)) |
 
 ## Limites
 - **Pas de son** : la capture ne le permet pas sur PS4. [Pourquoi](docs/SUITE.md).
@@ -91,7 +98,7 @@ Si ça marche chez toi, ou si tu veux reprendre le projet, dis-le aussi dans les
 4. **L'icône sur la PS4.** Plus besoin de PC pour lancer le partage. Un bug amusant : la même option réseau n'a pas la même valeur sous Linux et sur PS4, ce qui coupait les programmes envoyés.
 5. **La capture qui s'arrêtait.** Quitter un jeu pouvait l'arrêter pour de bon : une [petite modification](pbs-reprise/PBS-REPRISE.md) la fait repartir. Testée sur PC, jamais vue à l'œuvre sur la console.
 6. **Live Share Libre.** Une première version avec des réglages à la manette a été abandonnée après l'extinction de la console. La suivante ne contient que des programmes déjà utilisés, et sa construction échoue si l'un d'eux change.
-7. **L'application Windows.** Tout le côté PC réuni dans une fenêtre, avec une campagne de tests de plusieurs heures sur réseau simulé, sans toucher à la console.
+7. **L'application Windows.** Tout le côté PC réuni dans une fenêtre, testé 5 h sur réseau simulé, puis essayé avec la vraie console comme un nouvel utilisateur.
 
 ## Ce que contient le dépôt
 | Dossier | Contenu |

@@ -68,6 +68,6 @@ C'est pour cela que la nouvelle application Windows **prépare les réglages sur
 ## 7. Ce qui reste expérimental
 
 - Une seule console testée. Autres firmwares et modèles (Slim, Pro) : **non vérifiés**.
-- Démarrage complet avec Live Share Libre ouvert en premier (« étape D ») : **jamais fait**.
+- Démarrage complet avec Live Share Libre ouvert en premier (« étape D ») : **réussi le 18/12/2026**, sans extinction. Un seul essai : ça ne prouve pas que le risque est nul.
 - 30 minutes en jeu avec l'émetteur 0.3 : **pas encore fait**.
 - Risque d'une extinction : **réduit, pas nul**.

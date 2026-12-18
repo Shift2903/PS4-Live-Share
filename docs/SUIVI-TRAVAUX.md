@@ -11,5 +11,5 @@
 | Documentation (guide, développeurs, schémas, contribution, sécurité) | fait |
 | Audits de confidentialité et de licences | faits : `tools/verifier_publication.py`, [LICENCES.md](LICENCES.md) |
 | Rapport de tests et bilan | fait |
-| Commit, push, publication | **non faits : attendent l'accord du propriétaire** |
-| Essai réel sur la PS4 | **non fait : attend l'accord du propriétaire** ([ESSAI-REEL.md](ESSAI-REEL.md)) |
+| Commit, push, nettoyage de l'historique, release bêta | faits avec l'accord du propriétaire (18/12/2026) |
+| Essai réel sur la PS4 | fait le 18/12/2026 : nouvel utilisateur, puis ouverture en premier après redémarrage ([TESTS.md](TESTS.md#7-essais-réels-avec-la-ps4)) |

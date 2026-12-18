@@ -24,10 +24,11 @@ PS4 Live Share affiche **sur ton PC l'écran d'une PS4**, en direct : 720p, 60 i
 Les autres firmwares et modèles (Slim, Pro) ne sont **pas vérifiés**.
 
 ## 3. Installer l'application sur le PC
-1. Télécharge `PS4LiveShare-<version>-windows.zip`.
-2. Clic droit sur le ZIP > **Extraire tout**. Choisis un dossier, par exemple `Documents`.
-3. Ouvre le dossier et double-clique sur **PS4LiveShare.exe**.
-4. Si Windows affiche **« Windows a protégé votre ordinateur »** : clique sur *Informations complémentaires*, puis *Exécuter quand même*. L'application n'est pas signée, parce qu'une signature coûte de l'argent.
+1. Télécharge `PS4LiveShare-<version>-windows.zip` sur la [page des versions](https://github.com/Shift2903/PS4-Live-Share/releases).
+2. Conseillé : clic droit sur le ZIP > **Propriétés** > coche **Débloquer** > OK. Windows posera moins de questions ensuite.
+3. Clic droit sur le ZIP > **Extraire tout**. Choisis un dossier, par exemple `Documents`.
+4. Ouvre le dossier et double-clique sur **PS4LiveShare.exe**.
+5. Si Windows affiche **« Windows a protégé votre ordinateur »** ou **« Éditeur inconnu »** : clique sur *Informations complémentaires*, puis *Exécuter quand même* (ou *Exécuter*). C'est normal : l'application n'est pas signée par un certificat payant. Pour être sûr d'avoir le bon fichier, compare son empreinte : `Get-FileHash PS4LiveShare-<version>-windows.zip` dans PowerShell doit donner la même valeur que celle de la page des versions.
 
 Rien n'est installé dans Windows : l'application reste dans son dossier. Tes réglages vont dans `%LOCALAPPDATA%\PS4LiveShare`.
 

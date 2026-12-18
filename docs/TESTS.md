@@ -1,6 +1,6 @@
 # Rapport de tests de l'application Windows (1.0.0-beta.1)
 
-> **Tout ce qui suit a été mesuré sur un seul PC, avec une fausse console et un réseau simulé.** Données synthétiques : aucune vraie PS4, aucun vrai réseau domestique, aucune donnée personnelle. Ce n'est **pas** un essai entre deux domiciles.
+> **Sections 1 à 6 : mesuré sur un seul PC, avec une fausse console et un réseau simulé.** Les essais avec la vraie PS4 sont dans la [section 7](#7-essais-réels-avec-la-ps4). Données synthétiques : aucune vraie PS4, aucun vrai réseau domestique, aucune donnée personnelle. Ce n'est **pas** un essai entre deux domiciles.
 
 ## 1. Comment c'est simulé
 | Élément réel | Remplacé par |
@@ -77,6 +77,17 @@ Voir [BUGS-CONNUS.md](BUGS-CONNUS.md) : 9 défauts de l'application corrigés, 3
 | Charge de la console pendant un jeu | Débit réel du Wi-Fi de la console |
 
 Protocole du premier essai réel : [ESSAI-REEL.md](ESSAI-REEL.md).
+
+## 7. Essais réels avec la PS4
+18/12/2026, PS4 Fat 14.00, GoldHEN 2.4b18.14, console et PC sur la même box (Wi-Fi). Faits par le propriétaire du projet, d'après le journal de l'application.
+
+| Essai | Résultat |
+|---|---|
+| **Nouvel utilisateur** : application Windows ouverte pour la première fois, « Préparer », « Vérifier », « Détecter », « Tester », « Envoyer les réglages », « Démarrer le direct », puis Live Share Libre 01.01 ouverte sur la console | réussi : console trouvée, réglages envoyés et vérifiés, **image reçue 3 s** après la connexion de la console. 2 gels d'environ 2 s, avec un téléchargement en cours sur la console |
+| Arrêt : « Arrêter le direct », puis Rond dans Live Share Libre | propre des deux côtés, aucun processus restant sur le PC |
+| **Console éteinte puis rallumée**, jailbreak, Live Share Libre ouverte **en premier** | réussi : direct 20 s après le démarrage côté PC, **aucun gel** |
+
+Pas encore essayé en vrai : console ou spectateurs sur une autre box (mode à distance), 30 min en jeu avec cette application, autres consoles et firmwares.
 
 ## Refaire les tests
 ```powershell

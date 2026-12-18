@@ -5,23 +5,23 @@
   {
    "nom": "Application Windows (interface, réglages, journaux)",
    "poids": 10,
-   "etat": "valide_pc",
+   "etat": "valide_ps4",
    "besoin": "",
-   "note": "Testée sur Windows 10 seulement."
+   "note": "Essai réel du 18/12/2026 : PS4 Fat 14.00 avec Live Share Libre 01.01, deux fois dont une ouverte en premier après un redémarrage. Testée sur Windows 10 seulement."
   },
   {
    "nom": "Réception SRT chiffrée (MediaMTX)",
    "poids": 15,
-   "etat": "valide_pc",
+   "etat": "valide_ps4",
    "besoin": "",
-   "note": "MediaMTX 1.22.1 a reçu la vraie console le 17/12/2026, mais par l'ancien lanceur. Dans cette application : fausse console seulement."
+   "note": "Essai réel du 18/12/2026 : PS4 Fat 14.00 avec Live Share Libre 01.01, deux fois dont une ouverte en premier après un redémarrage. Image reçue 3 s après la connexion de la console."
   },
   {
    "nom": "Lecteur WebRTC intégré",
    "poids": 10,
-   "etat": "valide_pc",
+   "etat": "valide_ps4",
    "besoin": "",
-   "note": "Même lecteur que celui utilisé avec la console ; dans l'application, testé avec une fausse console."
+   "note": "Essai réel du 18/12/2026 : PS4 Fat 14.00 avec Live Share Libre 01.01, deux fois dont une ouverte en premier après un redémarrage. Direct fluide sans téléchargement en cours sur la console."
   },
   {
    "nom": "Capture d'écran sur la PS4 (PBS modifié)",
@@ -42,21 +42,21 @@
    "poids": 10,
    "etat": "prepare",
    "besoin": "PS4",
-   "note": "Extinctions observées au lancement du jailbreak et de Live Share Libre 01.00. Cause non prouvée."
+   "note": "Extinctions observées en décembre 2026 au lancement du jailbreak et de Live Share Libre 01.00. Le 18/12/2026, deux démarrages réussis sans extinction. Cause des extinctions non prouvée."
   },
   {
    "nom": "Détection de la PS4 et test des ports",
    "poids": 5,
-   "etat": "valide_pc",
+   "etat": "valide_ps4",
    "besoin": "PS4",
-   "note": "Testée avec une fausse console. Jamais essayée avec la vraie."
+   "note": "Essai réel du 18/12/2026 : PS4 Fat 14.00 avec Live Share Libre 01.01, deux fois dont une ouverte en premier après un redémarrage. Console trouvée, FTP ouvert, capture vue fermée avant le lancement."
   },
   {
    "nom": "Envoi des réglages à la console (FTP)",
    "poids": 5,
-   "etat": "valide_pc",
+   "etat": "valide_ps4",
    "besoin": "PS4",
-   "note": "Testé avec un faux serveur FTP. L'ancien installateur l'a fait sur la vraie console."
+   "note": "Essai réel du 18/12/2026 : PS4 Fat 14.00 avec Live Share Libre 01.01, deux fois dont une ouverte en premier après un redémarrage. Réglages envoyés, relus et conformes."
   },
   {
    "nom": "Diagnostic réseau et test de débit",
