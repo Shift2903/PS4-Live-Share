@@ -1,5 +1,7 @@
 # Guide d'utilisation : PS4 Live Share pour Windows
 
+**Français** · [English](en/USER-GUIDE.md) · [Español](es/GUIA-USUARIO.md)
+
 Ce guide est fait pour quelqu'un qui n'a jamais fait ça. Compte 20 minutes la première fois.
 
 ## 1. C'est quoi ?
@@ -29,6 +31,7 @@ Les autres firmwares et modèles (Slim, Pro) ne sont **pas vérifiés**.
 3. Clic droit sur le ZIP > **Extraire tout**. Choisis un dossier, par exemple `Documents`.
 4. Ouvre le dossier et double-clique sur **PS4LiveShare.exe**.
 5. Si Windows affiche **« Windows a protégé votre ordinateur »** ou **« Éditeur inconnu »** : clique sur *Informations complémentaires*, puis *Exécuter quand même* (ou *Exécuter*). C'est normal : l'application n'est pas signée par un certificat payant. Pour être sûr d'avoir le bon fichier, compare son empreinte : `Get-FileHash PS4LiveShare-<version>-windows.zip` dans PowerShell doit donner la même valeur que celle de la page des versions.
+6. L'application suit la langue de Windows. Pour la changer : menu en haut à droite (Français, English, Español).
 
 Rien n'est installé dans Windows : l'application reste dans son dossier. Tes réglages vont dans `%LOCALAPPDATA%\PS4LiveShare`.
 

@@ -7,11 +7,13 @@
 <link rel="icon" href="logo.svg">
 <link rel="stylesheet" href="app.css">
 <meta name="jeton" content="__JETON__">
+<meta name="langue" content="__LANGUE__">
+<script src="langue.js" defer></script>
 <script src="app.js" defer></script>
 </head>
 <body>
 <header class="haut">
-  <div class="marque"><img src="logo.svg" alt=""><span>PS4 Live Share</span><small id="version"></small></div>
+  <div class="marque"><img src="logo.svg" alt=""><span>PS4 Live Share</span><small id="version" translate="no"></small></div>
   <nav id="onglets">
     <button data-onglet="direct" class="actif">Direct</button>
     <button data-onglet="console">Console</button>
@@ -20,6 +22,7 @@
     <button data-onglet="avancement">Avancement</button>
     <button data-onglet="aide">Aide</button>
   </nav>
+  <select id="langue" class="langue" aria-label="Langue / Language / Idioma"></select>
   <div id="pastille" class="pastille arrete"><i></i><span>Arrêté</span></div>
 </header>
 

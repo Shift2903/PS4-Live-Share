@@ -339,3 +339,86 @@ def environnement_test():
     d = Path(tempfile.mkdtemp(prefix="liveshare-test-"))
     os.environ["LIVESHARE_DONNEES"] = str(d)
     return d
+
+
+# ---------------------------------------------------------------- traductions
+APP = Path(__file__).resolve().parents[2] / "app"
+
+
+def _modeles(n):
+    """Toutes les phrases qu'une expression Python peut produire, valeurs variables remplacées par {}."""
+    import ast
+    if isinstance(n, ast.Constant) and isinstance(n.value, str):
+        return [n.value]
+    if isinstance(n, ast.JoinedStr):
+        return ["".join(v.value if isinstance(v, ast.Constant) else "{}" for v in n.values)]
+    if isinstance(n, ast.IfExp):
+        return _modeles(n.body) + _modeles(n.orelse)
+    if isinstance(n, ast.BoolOp):
+        return [m for v in n.values for m in _modeles(v) if m != "{}"]
+    if isinstance(n, ast.BinOp) and isinstance(n.op, ast.Add):
+        return [a + b for a in _modeles(n.left) for b in _modeles(n.right)]
+    return ["{}"]
+
+
+def phrases_du_moteur():
+    """Phrases que le moteur Python et les scripts montrent à l'utilisateur, en français (clés des traductions)."""
+    import ast
+    import re
+    trouve = set()
+    cles_dict = {"message", "explication", "attention", "etape", "avis"}
+    for f in (APP / "liveshare").glob("*.py"):
+        for n in ast.walk(ast.parse(f.read_text(encoding="utf-8"))):
+            exprs = []
+            if isinstance(n, ast.Call):
+                nom = n.func.id if isinstance(n.func, ast.Name) else n.func.attr if isinstance(n.func, ast.Attribute) else ""
+                cible = n.func.value.id if isinstance(n.func, ast.Attribute) and isinstance(n.func.value, ast.Name) else ""
+                if nom in ("Erreur", "RuntimeError"):
+                    exprs = n.args[:1]
+                elif nom == "ajouter":
+                    exprs = [a for i, a in enumerate(n.args) if i != 1]
+                elif nom == "append" and cible in ("dire", "conseils"):
+                    exprs = n.args
+            elif isinstance(n, ast.Dict):
+                exprs = [v for k, v in zip(n.keys, n.values) if isinstance(k, ast.Constant) and k.value in cles_dict]
+            elif isinstance(n, ast.Assign) and any(isinstance(c, ast.Attribute) and c.attr == "avis" for c in n.targets):
+                exprs = [n.value]
+            elif isinstance(n, ast.Assign) and any(isinstance(c, ast.Name) and c.id == "LIBELLES" for c in n.targets):
+                exprs = n.value.values
+            elif isinstance(n, ast.Assign) and any(isinstance(c, ast.Subscript) and isinstance(c.slice, ast.Constant)
+                                                   and c.slice.value == "message" for c in n.targets):
+                exprs = [n.value]
+            for e in exprs:
+                trouve.update(_modeles(e))
+    prog = json.loads((APP / "progression.json").read_text(encoding="utf-8"))
+    for x in prog["fonctions"]:
+        trouve.update(v for k, v in x.items() if k in ("nom", "besoin", "note") and isinstance(v, str))
+    for js in (APP / "interface/app.js", APP / "interface/spectateur/player.js"):
+        for m in re.finditer(r"\b(?:T|F)\((['\"`])((?:\\.|(?!\1).)*)\1", js.read_text(encoding="utf-8")):
+            trouve.add(m.group(2).replace("\\'", "'").replace('\\"', '"'))
+    return sorted(k for k in trouve if re.search(r"[A-Za-zÀ-ÿ]{2}", k))
+
+
+def phrases_du_lecteur(nav):
+    """Textes fixes de la page des spectateurs, lus par le navigateur comme le fait langue.js."""
+    import http.server
+    sys.path.insert(0, str(APP))
+    from liveshare import serveur
+
+    class Faux:
+        site = APP / "interface" / "spectateur"
+        reglages = {"code_spectateur": "x"}
+    s = http.server.ThreadingHTTPServer(("127.0.0.1", 0), serveur.Page)
+    s.direct = Faux()
+    threading.Thread(target=s.serve_forever, daemon=True).start()
+    try:
+        o = nav.onglet(f"http://127.0.0.1:{s.server_port}/?langue=fr")
+        for _ in range(40):
+            if o.js("typeof Langue") == "object":
+                break
+            time.sleep(0.25)
+        cles = o.js("Langue.cles(document.body)") or []
+        o.fermer()
+        return cles
+    finally:
+        s.shutdown()

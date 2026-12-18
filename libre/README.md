@@ -3,7 +3,7 @@ Envoie l'écran d'une PS4 jailbreakée vers **ton PC**, en 720p à 60 images par
 
 ## Avant de commencer
 - Une PS4 avec GoldHEN, son option **BinLoader** et son serveur **FTP**. Essais réels seulement sur une PS4 Fat en **14.00**. La capture annonce aussi 6.72, 11.00 et 14.02 ; les autres versions sont refusées.
-- Un PC Windows 10 ou 11 avec l'**[application PS4 Live Share](https://github.com/Shift2903/PS4-Live-Share/releases/tag/v1.0.0-beta.1)** (ZIP à dézipper, rien d'autre à installer).
+- Un PC Windows 10 ou 11 avec l'**[application PS4 Live Share](https://github.com/Shift2903/PS4-Live-Share/releases)** (ZIP à dézipper, rien d'autre à installer).
 - Un envoi Internet stable du côté de la console : environ 5 Mb/s, 10 pour être tranquille.
 
 > **N'utilise jamais la version 01.00 :** une PS4 s'est éteinte d'un coup à son ouverture. Voir [l'analyse](../docs/PLANTAGE-LIBRE-01.00.md). La 01.01 ne contient que des programmes déjà utilisés sur une vraie console. Le risque d'un plantage n'est jamais nul sur une console jailbreakée : **sauvegarde tes parties avant.**

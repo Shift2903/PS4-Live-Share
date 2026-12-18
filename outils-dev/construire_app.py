@@ -55,7 +55,8 @@ def main():
                     "--collect-data", "webview", "--exclude-module", "tkinter", "--exclude-module", "cryptography", "--exclude-module", "setuptools", str(R / "app/lancer.py")], check=True)
     shutil.copytree(TRAVAIL / "dist/PS4LiveShare", SORTIE)
     shutil.copy(R / "LICENSE", SORTIE / "LICENCE-GPL-3.0.txt")
-    shutil.copy(R / "app/LISEZMOI.txt", SORTIE / "LISEZMOI.txt")
+    for f in ("LISEZMOI.txt", "README.txt", "LEEME.txt"):
+        shutil.copy(R / "app" / f, SORTIE / f)
     shutil.copy(R / "app/LICENCES-TIERS.txt", SORTIE / "LICENCES-TIERS.txt")
     z = SORTIE.parent / (NOM + ".zip")
     with zipfile.ZipFile(z, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as f:

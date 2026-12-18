@@ -260,6 +260,21 @@ class Controle:
             journal.exception("diagnostic")
             self.diag = {"etat": "erreur", "message": f"Le diagnostic a échoué : {e}"}
 
+    def lire_langue(self):
+        """Langue choisie au dernier lancement ("" : celle de Windows)."""
+        try:
+            c = (self.donnees / "langue.txt").read_text(encoding="ascii").strip()
+        except (OSError, UnicodeDecodeError):
+            return ""
+        return c if c in LANGUES else ""
+
+    def langue(self, d):
+        c = d.get("code")
+        if c not in LANGUES:
+            raise Erreur("Langue inconnue.")
+        (self.donnees / "langue.txt").write_text(c, encoding="ascii")
+        return {"code": c}
+
     def ouvrir_journaux(self, _=None):
         os.startfile(self.dossier_journaux)
         return {"message": "Dossier des journaux ouvert."}
@@ -277,7 +292,8 @@ class Controle:
 ACTIONS = {"etat": "etat", "avancement": "avancement", "preparer": "preparer", "verifier": "verifier", "detecter": "detecter",
            "tester": "tester", "envoyer": "envoyer_reglages", "reglages": "changer_reglages", "importer": "importer",
            "demarrer": "demarrer", "arreter": "arreter", "lien": "lien_spectateur", "diagnostic": "diagnostic",
-           "journaux": "ouvrir_journaux", "donnees": "ouvrir_donnees"}
+           "journaux": "ouvrir_journaux", "donnees": "ouvrir_donnees", "langue": "langue"}
+LANGUES = ("fr", "en", "es")
 
 
 class Interface(BaseHTTPRequestHandler):
@@ -303,13 +319,14 @@ class Interface(BaseHTTPRequestHandler):
             return self._repondre(403, b"{}")
         chemin = self.path.split("?")[0]
         fichiers = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"), "/app.css": ("app.css", "text/css"),
-                    "/logo.svg": ("logo.svg", "image/svg+xml")}
+                    "/logo.svg": ("logo.svg", "image/svg+xml"), "/langue.js": ("langue.js", "text/javascript")}
+        fichiers.update({f"/langues/{c}.json": (f"langues/{c}.json", "application/json") for c in LANGUES if c != "fr"})
         if chemin not in fichiers:
             return self._repondre(404, b"{}")
         nom, t = fichiers[chemin]
         d = (chemins.INTERFACE / nom).read_bytes()
         if nom == "index.html":
-            d = d.replace(b"__JETON__", self.server.jeton.encode())
+            d = d.replace(b"__JETON__", self.server.jeton.encode()).replace(b"__LANGUE__", self.server.controle.lire_langue().encode())
         self._repondre(200, d, t + "; charset=utf-8")
 
     def do_POST(self):

@@ -13,6 +13,7 @@
 'use strict';
 
 (() => {
+  const T = (s) => (window.Langue ? Langue.t(s) : s);
   const CONFIG = {
     whepUrl: new URL('/live/whep', location.href).href,   // même serveur que la page (application Windows)
     viewerUser: 'viewer',
@@ -189,23 +190,23 @@
   }
 
   function goOffline() {
-    scheduleRetry('offline', 'Hors ligne',
-      "Le stream n'est pas lancé pour l'instant. Garde la page ouverte : elle se connecte toute seule dès qu'il démarre.");
+    scheduleRetry('offline', T('Hors ligne'),
+      T("Le stream n'est pas lancé pour l'instant. Garde la page ouverte : elle se connecte toute seule dès qu'il démarre."));
   }
 
   function goInterrupted() {
-    scheduleRetry('connecting', 'Reconnexion…', 'Flux interrompu, reconnexion…', 500); // vite : on saura si c'est fini
+    scheduleRetry('connecting', T('Reconnexion…'), T('Flux interrompu, reconnexion…'), 500); // vite : on saura si c'est fini
   }
 
   // Le serveur répond, mais la vidéo n'a jamais pu passer : réseau qui bloque (entreprise, hôtel, VPN…).
   function goBlocked() {
-    scheduleRetry('error', 'Vidéo bloquée',
-      "Le serveur répond, mais la vidéo ne passe pas sur ce réseau. Essaie en 4G/5G ou sur un autre Wi-Fi. Nouvel essai en cours…");
+    scheduleRetry('error', T('Vidéo bloquée'),
+      T("Le serveur répond, mais la vidéo ne passe pas sur ce réseau. Essaie en 4G/5G ou sur un autre Wi-Fi. Nouvel essai en cours…"));
   }
 
   function goError() {
-    scheduleRetry('error', 'Serveur injoignable',
-      'Impossible de joindre le serveur. Nouvelle tentative dans quelques secondes…');
+    scheduleRetry('error', T('Serveur injoignable'),
+      T('Impossible de joindre le serveur. Nouvelle tentative dans quelques secondes…'));
   }
 
   function logout(errorText) {
@@ -221,15 +222,15 @@
     const gen = ++state.generation;
     const stale = () => gen !== state.generation;
 
-    setStatus('connecting', 'Connexion…');
-    showOverlay('Connexion au serveur…');
+    setStatus('connecting', T('Connexion…'));
+    showOverlay(T('Connexion au serveur…'));
 
     let pc;
     try {
       pc = new RTCPeerConnection({ bundlePolicy: 'max-bundle' });
     } catch (err) {
-      setStatus('error', 'Navigateur incompatible');
-      showOverlay("Ce navigateur ne prend pas en charge WebRTC. Essaie Chrome, Firefox, Edge ou Safari à jour.", { spinner: false });
+      setStatus('error', T('Navigateur incompatible'));
+      showOverlay(T("Ce navigateur ne prend pas en charge WebRTC. Essaie Chrome, Firefox, Edge ou Safari à jour."), { spinner: false });
       return;
     }
     state.pc = pc;
@@ -249,7 +250,7 @@
           onConnected(gen);
           break;
         case 'disconnected':
-          setStatus('connecting', 'Signal instable…');
+          setStatus('connecting', T('Signal instable…'));
           clearTimeout(state.disconnectTimer);
           state.disconnectTimer = setTimeout(() => {
             if (!stale() && pc.connectionState !== 'connected') goInterrupted();
@@ -291,7 +292,7 @@
         const body = await res.text().catch(() => '');
         if (stale()) return;
         if (res.status === 401 || res.status === 403 || /authentication failed/i.test(body)) {
-          logout("Code d'accès incorrect ou révoqué.");
+          logout(T("Code d'accès incorrect ou révoqué."));
           return;
         }
         throw new Error(`WHEP HTTP ${res.status} ${body.slice(0, 200)}`);
@@ -303,7 +304,7 @@
       const answer = await res.text();
       if (stale()) return;
       await pc.setRemoteDescription({ type: 'answer', sdp: answer });
-      showOverlay('Réception de la vidéo…');
+      showOverlay(T('Réception de la vidéo…'));
     } catch (err) {
       if (stale()) return;
       console.warn('[live-share]', err);
@@ -318,7 +319,7 @@
     state.lastFramesAt = performance.now();
     state.lastBytes = 0;
     state.lastBytesAt = 0;
-    setStatus('live', 'En direct');
+    setStatus('live', T('En direct'));
     clearInterval(state.statsTimer);
     state.statsTimer = setInterval(() => pollStats(gen), 1000);
   }
@@ -354,7 +355,7 @@
       state.lastFramesAt = now;
       if (state.slow) {
         state.slow = false;
-        setStatus('live', 'En direct');
+        setStatus('live', T('En direct'));
       }
       hideOverlay();
     } else if (now - state.lastFramesAt > CONFIG.stallTimeoutMs) {
@@ -363,8 +364,8 @@
       return;
     } else if (frames && !state.slow && now - state.lastFramesAt > CONFIG.slowMs) {
       state.slow = true;
-      setStatus('connecting', 'Signal faible…');
-      showOverlay("La console ne répond plus pour l'instant (Wi-Fi faible ?). L'image revient toute seule.");
+      setStatus('connecting', T('Signal faible…'));
+      showOverlay(T("La console ne répond plus pour l'instant (Wi-Fi faible ?). L'image revient toute seule."));
     }
 
     if (!state.showStats) {
@@ -386,13 +387,13 @@
       : null;
 
     const lines = [
-      `résolution  ${inbound.frameWidth || '?'}×${inbound.frameHeight || '?'}`,
-      `images/s    ${inbound.framesPerSecond != null ? Math.round(inbound.framesPerSecond) : '?'}`,
-      `débit       ${(kbps / 1000).toFixed(2)} Mb/s`,
-      `perdues     ${inbound.packetsLost ?? 0} paquets`,
-      `tampon      ${jitterMs != null ? Math.round(jitterMs) + ' ms' : '?'}`,
-      `gels        ${inbound.freezeCount ?? 0} (${(inbound.totalFreezesDuration ?? 0).toFixed(0)} s)`,
-      `ping        ${rtt != null ? Math.round(rtt * 1000) + ' ms' : '?'}`,
+      `${T('résolution').padEnd(12)}${inbound.frameWidth || '?'}×${inbound.frameHeight || '?'}`,
+      `${T('images/s').padEnd(12)}${inbound.framesPerSecond != null ? Math.round(inbound.framesPerSecond) : '?'}`,
+      `${T('débit').padEnd(12)}${(kbps / 1000).toFixed(2)} Mb/s`,
+      `${T('perdues').padEnd(12)}${inbound.packetsLost ?? 0} ${T('paquets')}`,
+      `${T('tampon').padEnd(12)}${jitterMs != null ? Math.round(jitterMs) + ' ms' : '?'}`,
+      `${T('gels').padEnd(12)}${inbound.freezeCount ?? 0} (${(inbound.totalFreezesDuration ?? 0).toFixed(0)} s)`,
+      `${T('ping').padEnd(12)}${rtt != null ? Math.round(rtt * 1000) + ' ms' : '?'}`,
     ];
     ui.stats.textContent = lines.join('\n');
   }
@@ -420,7 +421,7 @@
     state.showStats = !state.showStats;
     ui.stats.hidden = !state.showStats;
     ui.btnStats.setAttribute('aria-pressed', String(state.showStats));
-    if (state.showStats) ui.stats.textContent = 'mesure en cours…';
+    if (state.showStats) ui.stats.textContent = T('mesure en cours…');
   }
 
   async function copyShareLink() {
@@ -428,9 +429,9 @@
     const original = ui.btnShare.textContent;
     try {
       await navigator.clipboard.writeText(link);
-      ui.btnShare.textContent = 'Lien copié ✓';
+      ui.btnShare.textContent = T('Lien copié ✓');
     } catch {
-      window.prompt('Copie ce lien :', link);
+      window.prompt(T('Copie ce lien :'), link);
     }
     setTimeout(() => { ui.btnShare.textContent = original; }, 2000);
   }
@@ -483,10 +484,13 @@
     if (ev.persisted && state.token) connect();
   });
 
+  const pret = window.Langue ? Langue.preparer() : Promise.resolve();
+  pret.finally(demarrer);
+  function demarrer() {
   if (!('RTCPeerConnection' in window)) {
     showPlayer();
-    setStatus('error', 'Navigateur incompatible');
-    showOverlay("Ce navigateur ne prend pas en charge WebRTC. Essaie Chrome, Firefox, Edge ou Safari à jour.", { spinner: false });
+    setStatus('error', T('Navigateur incompatible'));
+    showOverlay(T("Ce navigateur ne prend pas en charge WebRTC. Essaie Chrome, Firefox, Edge ou Safari à jour."), { spinner: false });
     return;
   }
 
@@ -496,5 +500,6 @@
     start(token);
   } else {
     showLogin('');
+  }
   }
 })();

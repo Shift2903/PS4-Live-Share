@@ -15,6 +15,7 @@ import subprocess
 import tempfile
 import threading
 import time
+import urllib.parse
 import urllib.request
 from collections import deque
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -95,7 +96,8 @@ def port_tcp_libre():
 
 class Page(SimpleHTTPRequestHandler):
     """Page des spectateurs et relais WHEP vers MediaMTX. Seuls ces chemins existent."""
-    FICHIERS = {"/": "index.html", "/index.html": "index.html", "/style.css": "style.css", "/player.js": "player.js"}
+    FICHIERS = {"/": "index.html", "/index.html": "index.html", "/style.css": "style.css", "/player.js": "player.js",
+                "/langue.js": "../langue.js", "/langues/en.json": "../langues/en.json", "/langues/es.json": "../langues/es.json"}
     server_version, sys_version = "PS4LiveShare", ""
 
     def _envoyer(self, code, corps=b"", type_="text/plain; charset=utf-8", entetes=()):
@@ -114,11 +116,13 @@ class Page(SimpleHTTPRequestHandler):
         d = self.server.direct
         chemin = self.path.split("?")[0]
         if chemin == "/voir" and self.client_address[0] == "127.0.0.1":     # ouvre le lecteur sans taper le code
-            return self._envoyer(302, entetes=[("Location", "/#token=" + d.reglages["code_spectateur"])])
+            langue = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get("langue", [""])[0]
+            suite = "/?langue=" + langue if langue in ("fr", "en", "es") else "/"
+            return self._envoyer(302, entetes=[("Location", suite + "#token=" + d.reglages["code_spectateur"])])
         nom = self.FICHIERS.get(chemin)
         if not nom:
             return self._envoyer(404, b"introuvable")
-        types = {"html": "text/html", "css": "text/css", "js": "text/javascript"}
+        types = {"html": "text/html", "css": "text/css", "js": "text/javascript", "json": "application/json"}
         self._envoyer(200, (d.site / nom).read_bytes(), types[nom.rsplit(".", 1)[1]] + "; charset=utf-8",
                       [("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
                         "connect-src 'self'; media-src 'self' blob:; img-src 'self' data:; frame-ancestors http://127.0.0.1:*")])

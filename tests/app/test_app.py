@@ -410,5 +410,78 @@ class TestInterface(unittest.TestCase):
         self.assertLess(a["pourcentage"], 100)
 
 
+class TestLangues(unittest.TestCase):
+    """Anglais et espagnol : choix gardé entre deux lancements, et aucune phrase oubliée."""
+    LANGUES = ("en", "es")
+
+    @classmethod
+    def setUpClass(cls):
+        cls.c = application.Controle(Path(tempfile.mkdtemp()))
+        cls.s = application.servir(cls.c)
+        cls.p = cls.s.server_port
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.s.shutdown()
+        cls.c.fermer()
+
+    appel = TestInterface.appel
+
+    def lire(self, chemin):
+        try:
+            r = urllib.request.urlopen(f"http://127.0.0.1:{self.p}{chemin}", timeout=5)
+            return r.status, r.read().decode()
+        except urllib.error.HTTPError as e:
+            return e.code, ""
+
+    def dico(self, code):
+        return json.loads((application.chemins.INTERFACE / "langues" / f"{code}.json").read_text(encoding="utf-8"))
+
+    def test_choix_garde(self):
+        self.assertEqual(self.appel("langue", {"code": "es"})[0], 200)
+        self.assertIn('name="langue" content="es"', self.lire("/")[1])
+        autre = application.Controle(self.c.donnees)          # nouveau lancement : même choix
+        self.assertEqual(autre.lire_langue(), "es")
+        autre.fermer()
+        self.assertEqual(self.appel("langue", {"code": "xx"})[0], 400)
+        self.appel("langue", {"code": "fr"})
+
+    def test_fichiers_servis(self):
+        self.assertEqual(self.lire("/langue.js")[0], 200)
+        for c in self.LANGUES:
+            self.assertEqual(self.lire(f"/langues/{c}.json")[0], 200)
+        self.assertEqual(self.lire("/langues/xx.json")[0], 404)
+        self.assertEqual(self.lire("/langues/../reglages.ini")[0], 404)
+
+    def test_phrases_du_moteur_traduites(self):
+        cles = outils.phrases_du_moteur()
+        self.assertGreater(len(cles), 80)
+        for c in self.LANGUES:
+            d = self.dico(c)
+            manque = [k for k in cles if k not in d]
+            self.assertEqual(manque, [], f"{c} : {len(manque)} phrases sans traduction")
+            for k, v in d.items():
+                self.assertEqual(k.count("{}"), len(__import__("re").findall(r"\{\d*\}", v)), f"{c} : {k}")
+
+    def test_pages_traduites(self):
+        nav = outils.Navigateur()
+        try:
+            for url, attendre_lecteur in ((f"http://127.0.0.1:{self.p}/?langue=fr", False),):
+                o = nav.onglet(url)
+                attendre(lambda: o.js("typeof Langue") == "object", 10)
+                cles = o.js("Langue.cles(document.body)")
+                o.fermer()
+                for c in self.LANGUES:
+                    d = self.dico(c)
+                    self.assertEqual([k for k in cles if k not in d], [], c)
+            cles = outils.phrases_du_lecteur(nav)
+            self.assertGreater(len(cles), 10)
+            for c in self.LANGUES:
+                d = self.dico(c)
+                self.assertEqual([k for k in cles if k not in d], [], c)
+        finally:
+            nav.fermer()
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

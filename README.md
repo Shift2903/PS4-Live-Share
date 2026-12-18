@@ -1,7 +1,9 @@
 # PS4 Live Share
 Regarder sur son PC, en direct par Internet, l'écran d'une PS4 jailbreakée : **720p à 60 images par seconde, chiffré, sans serveur loué et sans PC à côté de la console**.
 
-*Stream a jailbroken PS4's screen to your own PC over the Internet: 720p60 H.264 over encrypted SRT, no rented server, no PC next to the console. Video only. Experimental. Documentation is in French.*
+**English:** watch a jailbroken PS4's screen live on your Windows PC: 720p60, encrypted, no capture card, no rented server. Video only, experimental. The Windows app is in English, French and Spanish. → [User guide in English](docs/en/USER-GUIDE.md)
+
+**Español:** mira en directo la pantalla de una PS4 con jailbreak en tu PC con Windows: 720p60, cifrado, sin capturadora ni servidor alquilado. Solo vídeo, experimental. La aplicación de Windows está en español, inglés y francés. → [Guía de uso en español](docs/es/GUIA-USUARIO.md)
 
 ![Aperçu de l’écran « Live Share est lancé »](docs/images/ecran-lance.png)
 
@@ -14,7 +16,7 @@ Regarder sur son PC, en direct par Internet, l'écran d'une PS4 jailbreakée : *
 
 ## Pour commencer (débutant)
 1. **Sur la PS4** (jailbreak GoldHEN) : installe [**LiveShareLibre-01.01.pkg**](https://github.com/Shift2903/PS4-Live-Share/raw/main/libre/telechargement/LiveShareLibre-01.01.pkg).
-2. **Sur le PC Windows** : télécharge l'**[application PS4 Live Share](https://github.com/Shift2903/PS4-Live-Share/releases/tag/v1.0.0-beta.1)** (fichier ZIP), dézippe-la et lance `PS4LiveShare.exe`.
+2. **Sur le PC Windows** : télécharge l'**[application PS4 Live Share](https://github.com/Shift2903/PS4-Live-Share/releases)** (fichier ZIP), dézippe-la et lance `PS4LiveShare.exe`.
 3. Suis le **[guide pas à pas](docs/GUIDE-UTILISATEUR.md)** : l'application trouve la console, lui envoie ses réglages et affiche le direct.
 
 Compte 20 minutes la première fois. Tu n'as besoin d'aucun autre fichier du dépôt.
@@ -32,7 +34,7 @@ Une fenêtre pour tout faire : préparer, vérifier, trouver la PS4, envoyer ses
 
 - **Guide pour débutant :** [docs/GUIDE-UTILISATEUR.md](docs/GUIDE-UTILISATEUR.md)
 - **Sur la console :** l'application Windows est faite pour [Live Share Libre](libre/README.md) 01.01, à installer sur la PS4.
-- **Télécharger :** [version 1.0 bêta 1](https://github.com/Shift2903/PS4-Live-Share/releases/tag/v1.0.0-beta.1) (ZIP pour Windows 10/11, avec son empreinte SHA-256). Depuis les sources : `python app/lancer.py` (voir [docs/DEVELOPPEURS.md](docs/DEVELOPPEURS.md)).
+- **Télécharger :** [dernière version](https://github.com/Shift2903/PS4-Live-Share/releases) (ZIP pour Windows 10/11, avec son empreinte SHA-256). Depuis les sources : `python app/lancer.py` (voir [docs/DEVELOPPEURS.md](docs/DEVELOPPEURS.md)).
 - **État :** testée sur PC avec une fausse console et un réseau simulé : 34 tests automatiques et une campagne de 5 h, 171 scénarios réussis sur 171 ([rapport](docs/TESTS.md)). **Essayée avec la vraie PS4 le 18/12/2026**, comme le ferait un nouvel utilisateur (voir le tableau plus bas). **Jamais encore essayée entre deux domiciles.**
 - **Avancement : 88 %**, calculé à partir des validations réellement faites ([`app/progression.json`](app/progression.json)) : une fonction validée sur PS4 compte 1, validée sur PC seulement 0,7, préparée 0,3, à faire 0.
 
@@ -58,13 +60,13 @@ flowchart LR
 |---|---|---|
 | Pour qui | la version d'origine, à usage personnel | la version à installer soi-même |
 | Dossier | [`icone-ps4/`](icone-ps4/) | [`libre/`](libre/) |
-| Sur le PC | `Regarder-le-direct.cmd`, réglages préparés à la main | **l'[application Windows](https://github.com/Shift2903/PS4-Live-Share/releases/tag/v1.0.0-beta.1)** (conseillé), ou l'ancien `Live-Share-Libre.cmd` |
+| Sur le PC | `Regarder-le-direct.cmd`, réglages préparés à la main | **l'[application Windows](https://github.com/Shift2903/PS4-Live-Share/releases)** (conseillé), ou l'ancien `Live-Share-Libre.cmd` |
 | Délai | 3 s | 1, 2 ou 3 s, choisi sur le PC |
 | Programmes sur la PS4 | capture, émetteur, arrêt | **exactement les mêmes** |
 | État | utilisée sur une vraie console | essayée sur une vraie console avec l'application Windows, y compris ouverte en premier après un redémarrage (18/12/2026) |
 
 ### Télécharger
-**[LiveShareLibre-01.01.pkg](https://github.com/Shift2903/PS4-Live-Share/raw/main/libre/telechargement/LiveShareLibre-01.01.pkg)** (6,6 Mo, version d'essai) pour la console, et l'**[application Windows](https://github.com/Shift2903/PS4-Live-Share/releases/tag/v1.0.0-beta.1)** pour le PC. Ensuite, suis le **[guide pas à pas](docs/GUIDE-UTILISATEUR.md)**.
+**[LiveShareLibre-01.01.pkg](https://github.com/Shift2903/PS4-Live-Share/raw/main/libre/telechargement/LiveShareLibre-01.01.pkg)** (6,6 Mo, version d'essai) pour la console, et l'**[application Windows](https://github.com/Shift2903/PS4-Live-Share/releases)** pour le PC. Ensuite, suis le **[guide pas à pas](docs/GUIDE-UTILISATEUR.md)**.
 
 > [!CAUTION]
 > Essayé sur **une seule console** (PS4 Fat, 14.00), quelques minutes à chaque fois. Il peut faire planter ta PS4. Si elle s'éteint, ne réessaie pas en boucle : [raconte ce qui s'est passé](https://github.com/Shift2903/PS4-Live-Share/issues).
