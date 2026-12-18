@@ -4,7 +4,7 @@
 | Sujet | Détail |
 |---|---|
 | Pas de son | la capture PBS ne fournit pas le son sur PS4 |
-| Jamais essayée avec une vraie PS4 | l'application Windows n'a été testée qu'avec une fausse console. Les programmes de la console, eux, sont ceux de la version 01.02 validée |
+| Jamais essayée avec une vraie PS4 | l'application Windows n'a été testée qu'avec une fausse console. Sur la console, Live Share Libre 01.01 utilise des programmes identiques, à l'octet près, à ceux de la version 01.02 validée |
 | Page des spectateurs en HTTP | le code d'accès passe en clair sur Internet ; la vidéo est chiffrée. Mettre un serveur HTTPS devant si besoin |
 | Le diagnostic réseau mesure le PC | il ne peut pas mesurer le Wi-Fi de la console ; l'application le dit à chaque fois |
 | Exécutable non signé | Windows SmartScreen peut afficher « Windows a protégé votre ordinateur » : « Informations complémentaires » > « Exécuter quand même », après avoir vérifié l'empreinte SHA-256 |

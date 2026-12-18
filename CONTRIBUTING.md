@@ -22,7 +22,7 @@ Ouvre une [issue](https://github.com/Shift2903/PS4-Live-Share/issues) avec :
 - ce que tu as fait, ce que tu attendais, ce qui s'est passé ;
 - le journal (`Journaux` dans l'application). **Relis-le avant** : enlève toute adresse ou nom personnel.
 
-Si ta console s'est éteinte : dis-le en premier, avec le moment exact (pendant le jailbreak, à l'ouverture de Live Share, en jeu…).
+Si ta console s'est éteinte : dis-le en premier, avec le moment exact (pendant le jailbreak, à l'ouverture de Live Share Libre, en jeu…).
 
 ## Licence
 En contribuant, tu acceptes que ton code soit publié sous GPL-3.0, comme le reste du projet.

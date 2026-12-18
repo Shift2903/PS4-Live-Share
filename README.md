@@ -24,6 +24,7 @@ Regarder sur son PC, en direct par Internet, l'écran d'une PS4 jailbreakée : *
 Une fenêtre pour tout faire : préparer, vérifier, trouver la PS4, envoyer ses réglages, démarrer le direct, le regarder, partager un lien, diagnostiquer le réseau, lire les journaux. Une barre d'avancement montre honnêtement ce qui est validé sur PS4, sur PC seulement, ou pas encore.
 
 - **Guide pour débutant :** [docs/GUIDE-UTILISATEUR.md](docs/GUIDE-UTILISATEUR.md)
+- **Sur la console :** l'application Windows est faite pour [Live Share Libre](libre/README.md) 01.01, à installer sur la PS4.
 - **Télécharger :** pas encore publiée. En attendant : `python app/lancer.py` (voir [docs/DEVELOPPEURS.md](docs/DEVELOPPEURS.md)).
 - **État :** testée sur PC avec une fausse console et un réseau simulé : 34 tests automatiques et une campagne de 5 h, 171 scénarios réussis sur 171 ([rapport](docs/TESTS.md)). **Jamais encore utilisée avec une vraie PS4, ni entre deux vrais domiciles** : le premier essai est décrit dans [docs/ESSAI-REEL.md](docs/ESSAI-REEL.md).
 - **Avancement : 75 %**, calculé à partir des validations réellement faites ([`app/progression.json`](app/progression.json)) : une fonction validée sur PS4 compte 1, validée sur PC seulement 0,7, préparée 0,3, à faire 0.

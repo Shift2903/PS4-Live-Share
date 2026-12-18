@@ -5,4 +5,4 @@
 - Exécutable Windows construit avec PyInstaller (MediaMTX 1.22.1 inclus, vérifié par empreinte).
 - Tests : 33 tests automatiques, campagne longue avec réseau simulé à deux domiciles.
 - Documentation : guide utilisateur, documentation développeur, schémas, analyse des risques pour la console, contribution, sécurité.
-- Aucun changement des programmes de la console : capture, émetteur et arrêt identiques à la version 01.02 validée.
+- Aucun changement des programmes de la console : Live Share Libre 01.01 reste telle quelle (capture, émetteur et arrêt identiques à la version 01.02 validée).

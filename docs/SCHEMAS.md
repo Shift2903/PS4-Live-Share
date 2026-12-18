@@ -6,7 +6,7 @@ Tous les schémas sont en Mermaid : GitHub les affiche directement.
 ```mermaid
 flowchart LR
   subgraph PS4["PS4 jailbreakée (GoldHEN)"]
-    APP4[Application Live Share<br>icône sur la console] -->|envoie à BinLoader| PBS[Capture<br>PBS modifié]
+    APP4[Application Live Share Libre<br>icône sur la console] -->|envoie à BinLoader| PBS[Capture<br>PBS modifié]
     APP4 -->|envoie à BinLoader| EM[Émetteur 0.3]
     PBS -->|H.264 brut<br>127.0.0.1:7520| EM
     CFG[(config.ini<br>/data/ps4-live-share)] --> EM
@@ -101,7 +101,7 @@ flowchart TD
   F -- non --> F1[Suivre la solution affichée] --> E
   F -- oui --> G[Onglet Console : Détecter la PS4<br>ou taper son adresse]
   G --> H[Envoyer les réglages à la console<br>FTP de GoldHEN activé]
-  H --> I[Installer le .pkg Live Share sur la PS4<br>une seule fois]
+  H --> I[Installer LiveShareLibre-01.01.pkg sur la PS4<br>une seule fois]
 ```
 
 ## 7. Démarrage d'un direct
@@ -109,7 +109,7 @@ flowchart TD
 flowchart TD
   A[PC : ouvrir l'application] --> B[Démarrer le direct]
   B --> C[MediaMTX démarre<br>État : en attente de la console]
-  D[PS4 : jailbreak, GoldHEN, BinLoader<br>attendre 2 min] --> E[Ouvrir Live Share sur la PS4]
+  D[PS4 : jailbreak, GoldHEN, BinLoader<br>attendre 2 min] --> E[Ouvrir Live Share Libre sur la PS4]
   E --> F{Partage déjà actif ?}
   F -- non --> G[Envoi : capture, arrêt, émetteur]
   F -- oui --> H[Rien n'est envoyé]
@@ -124,7 +124,7 @@ flowchart TD
 flowchart TD
   A{Que faut-il arrêter ?} -->|le PC seulement| B[Arrêter le direct<br>ou fermer la fenêtre]
   B --> B1[MediaMTX arrêté, ports libérés<br>la console réessaie seule]
-  A -->|l'envoi depuis la console| C[PS4 : rouvrir Live Share, appuyer sur Rond]
+  A -->|l'envoi depuis la console| C[PS4 : rouvrir Live Share Libre, appuyer sur Rond]
   C --> C1[L'émetteur s'arrête<br>la capture reste jusqu'au repos]
   A -->|tout| D[PS4 : mode repos]
   D --> D1[Tout s'arrête sur la console<br>jailbreak gardé]
@@ -139,7 +139,7 @@ flowchart TD
   B -- non --> B1[Corriger : adresse du PC changée,<br>port occupé, pare-feu]
   B -- oui --> C{Onglet Console : Tester}
   C -->|rien ne répond| C1[Console éteinte, autre box,<br>isolation Wi-Fi]
-  C -->|capture fermée| C2[Ouvrir Live Share sur la PS4<br>jailbreak actif ?]
+  C -->|capture fermée| C2[Ouvrir Live Share Libre sur la PS4<br>jailbreak actif ?]
   C -->|capture figée| C3[Mode repos puis relancer]
   C -->|capture active| C4[Réglages de la console différents :<br>Envoyer les réglages]
   A -->|Image figée| D[Diagnostic réseau<br>délai 3 s, console près de la box]

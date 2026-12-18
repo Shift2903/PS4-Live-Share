@@ -35,7 +35,7 @@ Rien n'est installé dans Windows : l'application reste dans son dossier. Tes r�
 1. Onglet **Direct** > **Installer / Préparer**. L'application crée des mots de passe tirés au hasard et les réglages de la console.
 2. **Vérifier les prérequis.** Chaque ligne est verte, orange ou rouge. Pour chaque ligne qui n'est pas verte, la solution est écrite dessous.
 
-## 5. Installer Live Share sur la PS4 (une seule fois)
+## 5. Installer Live Share Libre sur la PS4 (une seule fois)
 1. Sur la PS4 : jailbreak, puis GoldHEN. Attends **2 minutes**.
 2. Installe le paquet `LiveShareLibre-01.01.pkg` avec le *Package Installer* de GoldHEN (voir [libre/README.md](../libre/README.md)).
 
@@ -55,7 +55,7 @@ Il faut le refaire seulement si tu changes de délai, de ports, ou si l'adresse 
 
 ## 8. Regarder le direct
 1. PC : onglet **Direct** > **Démarrer le direct**. L'état passe à « En attente de la console ».
-2. PS4 : ouvre **Live Share**, attends « Live Share est lancé », appuie sur PS et lance ton jeu.
+2. PS4 : ouvre **Live Share Libre**, attends « Live Share est lancé », appuie sur PS et lance ton jeu.
 3. L'image arrive dans l'application en quelques secondes. Débit, pertes et spectateurs sont affichés à droite.
 
 **La première fois**, Windows peut demander l'autorisation du pare-feu pour *mediamtx* : coche **Réseaux privés** et accepte. Sans ça, l'image ne peut pas arriver.
@@ -84,7 +84,7 @@ Chaque spectateur à distance utilise environ **5 Mb/s de ton débit montant**. 
 | Ce que tu veux | Comment |
 |---|---|
 | Arrêter de regarder | **Arrêter le direct**, ou ferme la fenêtre |
-| Arrêter l'envoi depuis la console | PS4 : rouvre Live Share, appuie sur **Rond** |
+| Arrêter l'envoi depuis la console | PS4 : rouvre Live Share Libre, appuie sur **Rond** |
 | Tout arrêter sur la console | PS4 : **mode repos** (le jailbreak reste actif) |
 
 Fermer la fenêtre arrête aussi le serveur vidéo : rien ne reste ouvert sur le PC.
@@ -92,11 +92,11 @@ Fermer la fenêtre arrête aussi le serveur vidéo : rien ne reste ouvert sur le
 ## 12. Problèmes courants
 | Problème | Solution |
 |---|---|
-| Reste sur « En attente de la console » | Jailbreak actif ? Live Share ouvert sur la PS4 ? Lance « Vérifier » puis l'onglet Console > Tester |
+| Reste sur « En attente de la console » | Jailbreak actif ? Live Share Libre ouvert sur la PS4 ? Lance « Vérifier » puis l'onglet Console > Tester |
 | « L'adresse du PC a changé » | **Préparer**, puis **Envoyer les réglages**. Pour éviter ça : bail fixe dans la box |
 | « Port déjà utilisé » | Une autre copie de l'application (ou l'ancien `Regarder-le-direct.cmd`) est ouverte. Ferme-la |
 | L'image se fige souvent | Diagnostic réseau ; délai 3 s ; rapproche la PS4 de la box (la PS4 Fat n'a que le 2,4 GHz) |
-| Image figée plus de 10 s puis rien | Sur la PS4 : mode repos, puis rouvre Live Share |
+| Image figée plus de 10 s puis rien | Sur la PS4 : mode repos, puis rouvre Live Share Libre |
 | Un ami ne voit rien | Redirections manquantes, ou son réseau bloque la vidéo : qu'il essaie en 4G/5G |
 | Rien ne s'affiche dans la fenêtre | Lance `PS4LiveShare.exe --navigateur` : l'interface s'ouvre dans ton navigateur |
 | La console s'éteint | **Arrête.** Lis [RISQUES-CONSOLE.md](RISQUES-CONSOLE.md) |
@@ -104,7 +104,7 @@ Fermer la fenêtre arrête aussi le serveur vidéo : rien ne reste ouvert sur le
 ## 13. Après une erreur
 1. Clique **Arrêter le direct**, puis **Démarrer le direct**.
 2. Toujours rien : ferme l'application et rouvre-la.
-3. Côté PS4 : mode repos, réveil, rouvrir Live Share. **Ne relance pas la capture plusieurs fois de suite.**
+3. Côté PS4 : mode repos, réveil, rouvrir Live Share Libre. **Ne relance pas la capture plusieurs fois de suite.**
 4. Pour demander de l'aide : bouton **Journaux**, et joins `application-<date>.log` à ton message. Les mots de passe n'y sont jamais écrits ; vérifie quand même qu'il n'y a rien de personnel.
 
 ## 14. Désinstaller
@@ -112,4 +112,4 @@ Fermer la fenêtre arrête aussi le serveur vidéo : rien ne reste ouvert sur le
 2. Supprime son dossier (celui avec `PS4LiveShare.exe`).
 3. Supprime `%LOCALAPPDATA%\PS4LiveShare` (tape-le dans la barre d'adresse de l'Explorateur).
 4. Si tu as fait des redirections de ports dans ta box, supprime-les.
-5. Sur la PS4 : supprime l'application Live Share, et le dossier `/data/ps4-live-share` par FTP si tu veux.
+5. Sur la PS4 : supprime l'application Live Share Libre, et le dossier `/data/ps4-live-share` par FTP si tu veux.

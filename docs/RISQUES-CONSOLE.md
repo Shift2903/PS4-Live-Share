@@ -59,7 +59,7 @@ C'est pour cela que la nouvelle application Windows **prépare les réglages sur
 ## 6. Règles pour le propriétaire de la console
 
 1. **Sauvegarder les parties** avant tout essai (clé USB ou PS Plus) : une extinction brutale peut abîmer des données.
-2. Après le jailbreak et GoldHEN, **attendre 2 minutes** sur le menu avant d'ouvrir Live Share.
+2. Après le jailbreak et GoldHEN, **attendre 2 minutes** sur le menu avant d'ouvrir Live Share Libre.
 3. **Un seul lancement de la capture par démarrage.** Après une erreur : mode repos ou redémarrage, puis recommencer.
 4. Utiliser le **mode repos** plutôt que l'arrêt complet : le jailbreak reste actif.
 5. **Au premier comportement anormal, on arrête.** Pas de « on réessaie pour voir ».

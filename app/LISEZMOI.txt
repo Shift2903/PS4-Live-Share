@@ -4,7 +4,7 @@ PS4 Live Share pour Windows (version bêta)
 1. Décompresse tout le dossier où tu veux (par exemple dans Documents).
 2. Double-clique sur PS4LiveShare.exe.
 3. Dans l'application : « Installer / Préparer », puis « Vérifier les prérequis ».
-4. « Démarrer le direct », puis ouvre Live Share sur la PS4 (jailbreak actif).
+4. « Démarrer le direct », puis ouvre Live Share Libre sur la PS4 (jailbreak actif).
 
 La première fois, Windows peut demander l'autorisation du pare-feu pour « mediamtx » :
 coche « Réseaux privés » et accepte. Sans cela, la console ne peut pas envoyer l'image.
